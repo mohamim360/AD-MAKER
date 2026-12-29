@@ -1,6 +1,6 @@
 # 03 · Sign in and sign up
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -118,7 +118,7 @@ A new page is closed unless it is added to `openPaths`. `isOpen` matches the pat
 - `ClerkProvider` gets `afterSignOutUrl="/sign-in"`, our words (`localization`), `cssLayerName: "clerk"`, and `variables` that point at tokens: `colorPrimary` ink, `colorBackground` cream, `colorForeground` ink, `colorMutedForeground` muted, `colorBorder` line, `colorDanger` danger, `colorRing` ink, `fontFamily` sans, `borderRadius` tile.
 - `app/globals.css` starts with `@layer theme, base, clerk, components, utilities;`.
 - `elements` classes go on each component and not on the provider, or they leak into the account window.
-- Words live in `lib/clerk/words.ts`, looks in `lib/clerk/looks.ts`.
+- Words live in `lib/clerk/words.ts`, looks in `lib/clerk/look.ts`.
 
 | Part of the design | How Clerk shows it |
 |---|---|
@@ -175,14 +175,14 @@ Commits go on a new branch, `sign-in`, made from `studio`, and are not pushed.
 - [x] 5. Build the shared auth layout, the photo side and both pages with their loading blocks. (check: both pages next to their images at 1448 px)
 - [x] 6. Style the later steps too: password, email code, new device, forgot password, errors. (check: a screenshot of each)
 - [x] 7. Build the account menu, remove the avatar from the header, and drop `name` and `photoUrl` from `Account`. (check: Manage account and Sign out work on desktop and in the phone drawer)
-- [ ] 8. Compare with the images at 1448 and 1440 px, then 390 px, fix and repeat. (check: only listed differences remain)
-- [ ] 9. Run the whole Verification section, delete the test users and close out. (check: all pass)
+- [x] 8. Compare with the images at 1448 and 1440 px, then 390 px, fix and repeat. (check: only listed differences remain)
+- [x] 9. Run the whole Verification section, delete the test users and close out. (check: all pass)
 
 ## Files
 
-- Create: `app/(auth)/layout.tsx`, `app/(auth)/_parts/{auth-panel,form-fallback}.tsx`, `app/(auth)/_photos/{perfume,headphones}.jpg`, `app/studio/_parts/account-menu.tsx`, `lib/clerk/{words,looks}.ts`, `.env.example`
+- Create: `app/(auth)/layout.tsx`, `app/(auth)/_parts/{auth-panel,form-fallback}.tsx`, `app/(auth)/_photos/{perfume,headphones}.jpg`, `app/studio/_parts/account-menu.tsx`, `lib/clerk/{words,look}.ts`, `lib/links.ts`, `.env.example`
 - Move: `app/sign-in/` and `app/sign-up/` into `app/(auth)/`. The addresses stay the same.
-- Change: `proxy.ts`, `lib/auth.ts`, `app/layout.tsx`, `app/page.tsx`, `app/globals.css`, `app/api/messages/[messageId]/route.ts`, `app/studio/layout.tsx`, `app/studio/_parts/chat-sidebar.tsx`, `components/ui/{header,frame,drawer}.tsx`, `app/design-system/_parts/{sheet,states}.tsx`, `lib/data/types.ts`, `lib/data/sample/{store,seed,photos}.ts`, `.gitignore`, `package.json`, `package-lock.json`, `prompts/README.md`
+- Change: `proxy.ts`, `lib/auth.ts`, `app/layout.tsx`, `app/page.tsx`, `app/globals.css`, `app/api/messages/[messageId]/route.ts`, `app/studio/layout.tsx`, `app/studio/_parts/chat-sidebar.tsx`, `components/ui/{header,frame,drawer,pill}.tsx`, `app/design-system/page.dev.tsx`, `app/design-system/_parts/{sheet,states}.tsx`, `lib/data/{types,chats}.ts`, `lib/data/sample/{store,seed,photos}.ts`, `.gitignore`, `package.json`, `package-lock.json`, `prompts/README.md`
 - Delete: `lib/data/sample/photos/avatar.png`, because nothing uses it once Clerk supplies the photo.
 
 `app/studio/actions.ts` needs no change. Every action already starts with `requireUserId()`, and that function becomes the real check.
@@ -221,8 +221,34 @@ Commits go on a new branch, `sign-in`, made from `studio`, and are not pushed.
 
 ## Result
 
-Filled at close-out.
+Built as planned, on the branch `sign-in`, in small commits and not pushed. No generations were spent.
+
+Every check in Verification passed:
+
+- **Lint, types, build:** all pass. Side by side they ran out of memory once on this computer, so types were run again alone.
+- **Journey:** Ada signed up with the code 424242, landed in the studio with no organization step, started a chat, signed out, opened the chat's address, signed in and landed on that chat. After sign out, back showed the sign in form and no chat.
+- **Proof of the principle:** with the proxy's redirect off, `/`, `/studio`, two chat pages and `/design-system` sent a signed out visitor to sign in with no data in the answer. All six actions refused, the message route answered 404, and Ada saw exactly the same before and after. The same calls made by Ada worked.
+- **Proof of ownership:** Max got "not found" for Ada's chat and its message. His `generateAds`, `editAd` and `retryAd` calls were refused, his `selectAd` and `deleteChat` calls did nothing, and Ada's chat was unchanged.
+- **Proof for production:** `next start` redirected signed out visitors, and Ada saw no sample chat.
+- **Keyboard:** sign in, the code step and the account menu work without a mouse, and Escape gives the focus back to the menu's button.
+- **Layout:** no sideways scroll on either page at 320, 390, 768, 1024, 1280 and 1440 px.
+- **Google:** the button opens accounts.google.com. Finishing that sign in is for the user, by hand.
+
+Different from the plan:
+
+- `lib/clerk/look.ts` is one file for all looks, and `lib/links.ts` holds the header links that two layouts share.
+- `Pill` got the size `xl` for the label above the titles.
+- The two name fields stack where "First name (optional)" doesn't fit, which includes 1024 and 1280 px.
+- `/design-system` got its own check. At first only the proxy protected it, and the proof caught that.
+- The reads in `lib/data/chats.ts` wait for `connection()`. The old `requireUserId()` did that, and it was lost when Clerk replaced its body.
+
+Outside the code: `force_organization_selection` is off in the Clerk development app, the keys are in `.env`, and both test users are deleted.
 
 ## What we learned
 
-Filled at close-out.
+- **Test the inner check with the outer one off.** With the proxy on, every page looked protected. Only switching it off showed that one page had no check of its own.
+- **Prove that a refused call would have worked.** The same calls made by the owner show that a refusal is the check, and not a badly formed request.
+- **Reading the session doesn't make a render wait for the visit.** Next.js can render past `auth()` ahead of time, so `connection()` is still needed before the clock.
+- **Clerk's sign up can ask scripted browsers to prove they are human**, even with its captcha setting off. `@clerk/testing` is the supported way through, in development only.
+- **Clerk's boxes need room to shrink.** A long address on "Forgot password?" pushed the phone page sideways until the column got `min-w-0` and the text could wrap.
+- **Plain requests are enough for access checks.** They need far less memory than a browser, and they see exactly what the server sends.
