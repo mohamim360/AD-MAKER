@@ -168,12 +168,12 @@ One column with a 16 px gutter: header, pill, title at 32 px, form. No photo, br
 
 Commits go on a new branch, `sign-in`, made from `studio`, and are not pushed.
 
-- [ ] 1. Commit the user's Clerk setup, with the package pinned. Move the keys to `.env`, add `.env.example` with names only, and let git track it. (check: git ignores `.env`, tracks `.env.example`, and the app starts)
-- [ ] 2. Turn off forced organization selection. (check: `clerk config pull` shows false, and nothing else changed)
-- [ ] 3. Write `requireUserId()`, `requireApiUserId()` and the proxy, send `/` to `/studio`, and give each user their own sample chats. (check: signed out, every page but the open ones redirects, and the route answers 404)
-- [ ] 4. Add the tokens, the CSS layer, Clerk's variables and words, and let `Frame` leave out two corners. (check: the design system page looks as before)
-- [ ] 5. Build the shared auth layout, the photo side and both pages with their loading blocks. (check: both pages next to their images at 1448 px)
-- [ ] 6. Style the later steps too: password, email code, new device, forgot password, errors. (check: a screenshot of each)
+- [x] 1. Commit the user's Clerk setup, with the package pinned. Move the keys to `.env`, add `.env.example` with names only, and let git track it. (check: git ignores `.env`, tracks `.env.example`, and the app starts)
+- [x] 2. Turn off forced organization selection. (check: `clerk config pull` shows false, and nothing else changed)
+- [x] 3. Write `requireUserId()`, `requireApiUserId()` and the proxy, send `/` to `/studio`, and give each user their own sample chats. (check: signed out, every page but the open ones redirects, and the route answers 404)
+- [x] 4. Add the tokens, the CSS layer, Clerk's variables and words, and let `Frame` leave out two corners. (check: the design system page looks as before)
+- [x] 5. Build the shared auth layout, the photo side and both pages with their loading blocks. (check: both pages next to their images at 1448 px)
+- [x] 6. Style the later steps too: password, email code, new device, forgot password, errors. (check: a screenshot of each)
 - [ ] 7. Build the account menu, remove the avatar from the header, and drop `name` and `photoUrl` from `Account`. (check: Manage account and Sign out work on desktop and in the phone drawer)
 - [ ] 8. Compare with the images at 1448 and 1440 px, then 390 px, fix and repeat. (check: only listed differences remain)
 - [ ] 9. Run the whole Verification section, delete the test users and close out. (check: all pass)

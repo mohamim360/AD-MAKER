@@ -251,6 +251,9 @@ function PillStates() {
               Large
             </Pill>
           </State>
+          <State label="extra large">
+            <Pill size="xl">Extra large</Pill>
+          </State>
         </Row>
       </Panel>
       <Panel title="Choice pill">

@@ -1,3 +1,5 @@
+/* Clerk's own styles sit below our utility classes, so ours win. */
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
 
 /*
@@ -31,6 +33,8 @@
   --color-line-soft: #d8d7d2;
   --color-barcode: #b8b7b5;
 
+  --color-glass: color-mix(in oklab, var(--color-white) 70%, transparent);
+
   /* Not in the design. Errors only. */
   --color-danger: #b42318;
 
@@ -52,6 +56,10 @@
   --text-display--line-height: 4.8125rem;
   --text-display--letter-spacing: -0.06em;
   --text-display--font-weight: 700;
+  --text-title: 4rem;
+  --text-title--line-height: 4.375rem;
+  --text-title--letter-spacing: -0.06em;
+  --text-title--font-weight: 700;
   --text-h1: 3rem;
   --text-h1--line-height: 3.25rem;
   --text-h1--letter-spacing: -0.06em;
@@ -60,6 +68,9 @@
   --text-h2--line-height: 1.75rem;
   --text-h2--letter-spacing: -0.06em;
   --text-h2--font-weight: 600;
+  --text-lead: 1.375rem;
+  --text-lead--line-height: 1.75rem;
+  --text-lead--letter-spacing: -0.08em;
   --text-eyebrow: 1.1875rem;
   --text-eyebrow--line-height: 1.5rem;
   --text-eyebrow--letter-spacing: 0.2em;
@@ -104,6 +115,8 @@
   --spacing-icon-button: 2.875rem;
   --spacing-round: 3.125rem;
   --spacing-tile: 3.5rem;
+  --spacing-field: 3.75rem;
+  --spacing-field-sm: 3.125rem;
   --spacing-check: 1.375rem;
   --spacing-corner: 1.6875rem;
 
@@ -112,7 +125,9 @@
   --radius-corner: 0.5rem;
   --radius-tile: 0.75rem;
   --radius-panel: 1rem;
+  --radius-field: 1.25rem;
   --radius-header: 1.5rem;
+  --radius-photo: 2rem;
   --radius-pill: 999px;
 
   /* Glows */
@@ -125,6 +140,11 @@
     transparent
   );
   --glow-underline: linear-gradient(to right, var(--color-glow), transparent);
+
+  /* Icons inside Clerk's fields: lucide's mail, lock-keyhole and user-round. */
+  --field-icon-mail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7'/%3E%3Crect x='2' y='4' width='20' height='16' rx='2'/%3E%3C/svg%3E");
+  --field-icon-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='16' r='1'/%3E%3Crect x='3' y='10' width='18' height='12' rx='2'/%3E%3Cpath d='M7 10V7a5 5 0 0 1 10 0v3'/%3E%3C/svg%3E");
+  --field-icon-user: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='5'/%3E%3Cpath d='M20 21a8 8 0 0 0-16 0'/%3E%3C/svg%3E");
 
   /* Motion. A glow crossing an ad while it is being made. */
   --animate-sweep: sweep 2.4s ease-in-out infinite;
@@ -195,6 +215,25 @@
 
 @utility glow-underline {
   background-image: var(--glow-underline);
+}
+
+/*
+ * An icon at the start of a Clerk field, which has no place for one. It goes on the
+ * field's wrapper, and `--field-height` keeps it centered. The shapes are lucide's.
+ */
+@utility field-icon-* {
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 1.125rem;
+    width: 1.625rem;
+    height: var(--field-height);
+    background: var(--color-ink);
+    mask: --value(--field-icon-*) center / contain no-repeat;
+    pointer-events: none;
+  }
 }
 
 @layer base {

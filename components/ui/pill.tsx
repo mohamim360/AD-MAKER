@@ -13,6 +13,7 @@ const sizes = {
   sm: "h-pill gap-2 px-3 text-pill-sm",
   md: "h-pill gap-2.5 px-4 text-pill",
   lg: "h-control gap-2.5 px-3 text-label lg:px-4",
+  xl: "h-11 gap-2.5 px-5 text-tab",
 };
 
 type PillProps = {

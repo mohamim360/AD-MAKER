@@ -14,8 +14,8 @@ type FrameProps = {
   className?: string;
   /** Size of each bracket. */
   cornerClassName?: string;
-  /** Leaves one bracket out, where something else sits in that corner. */
-  omit?: Corner;
+  /** Leaves brackets out, where something else sits in that corner. */
+  omit?: Corner | Corner[];
 };
 
 export function Frame({
@@ -24,11 +24,12 @@ export function Frame({
   cornerClassName = "size-corner",
   omit,
 }: FrameProps) {
+  const omitted = omit ? [omit].flat() : [];
   return (
     <div className={cx("relative", className)}>
       {(Object.keys(corners) as Corner[]).map(
         (corner) =>
-          corner !== omit && (
+          !omitted.includes(corner) && (
             <span
               key={corner}
               aria-hidden
