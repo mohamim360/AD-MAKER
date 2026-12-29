@@ -1,5 +1,4 @@
 import type { AdFormat } from "../types";
-import avatar from "./photos/avatar.png";
 
 /*
  * Placeholders, cut from the pictures in `public/samples`. Each product has one
@@ -26,8 +25,6 @@ export function adPhoto(
 export function productPhoto(product: Product) {
   return `/samples/products/${product}.jpg`;
 }
-
-export const avatarPhoto = avatar.src;
 
 const words: [Product, RegExp][] = [
   ["sneaker", /sneaker|shoe|trainer/i],

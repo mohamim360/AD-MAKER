@@ -40,9 +40,8 @@ export type Chat = {
   messages: Message[];
 };
 
+/** What the user may do. Clerk owns who they are, so there is no name or photo here. */
 export type Account = {
-  name: string;
-  photoUrl: string | null;
   credits: number;
   maxVariations: number;
 };

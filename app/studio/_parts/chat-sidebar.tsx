@@ -3,13 +3,13 @@
 import { Menu as MenuIcon, Plus } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Barcode } from "@/components/ui/barcode";
 import { Button } from "@/components/ui/button";
 import { ChatRow } from "@/components/ui/chat-row";
 import { Divider } from "@/components/ui/divider";
 import { Drawer } from "@/components/ui/drawer";
 import { IconButton } from "@/components/ui/icon-button";
 import type { ChatSummary } from "@/lib/data/types";
+import { AccountMenu } from "./account-menu";
 import { ChatMenu } from "./chat-menu";
 import { LocalTime } from "./local-time";
 import { StudioPanel } from "./studio-panel";
@@ -86,13 +86,16 @@ export function ChatSidebar({ chats }: { chats: ChatSummary[] }) {
             openChatId={openChatId}
             onNavigate={() => setOpen(false)}
           />
+          <Divider className="mt-auto mb-2" />
+          <AccountMenu />
         </Drawer>
       </div>
       <StudioPanel label="Chats" className="max-lg:hidden">
         <div className="flex min-h-0 flex-1 flex-col pt-10.5">
           <ChatList chats={chats} openChatId={openChatId} />
         </div>
-        <Barcode className="mt-4 mb-5 ml-7 h-4.5! w-32! shrink-0" />
+        <Divider className="mt-3 mb-2" />
+        <AccountMenu className="mx-2 mb-2" />
       </StudioPanel>
     </>
   );

@@ -2,10 +2,6 @@ import type { AdStatus } from "../types";
 import type { SampleAd, SampleChat, SampleMessage } from "./store";
 import { productPhoto } from "./photos";
 
-export const sampleUserId = "sample-user";
-/** Owns one chat, so the ownership rule can be tried: `/studio/not-yours` is not found. */
-const otherUserId = "someone-else";
-
 function user(id: string, text: string, createdAt: Date, photoUrl?: string): SampleMessage {
   return {
     id,
@@ -38,6 +34,7 @@ function thisMorning(now: number) {
   return morning.getTime() < now ? morning : new Date(now - 5 * 60_000);
 }
 
+/** The chats every new account starts with, one for each state an ad can be in. */
 export function seedChats(now: number): SampleChat[] {
   const today = thisMorning(now);
   const aMinuteLater = new Date(today.getTime() + 60_000);
@@ -46,7 +43,6 @@ export function seedChats(now: number): SampleChat[] {
   const chats: Omit<SampleChat, "updatedAt">[] = [
     {
       id: "perfume",
-      userId: sampleUserId,
       title: "Perfume Campaign",
       product: "perfume",
       photoUrl: productPhoto("perfume"),
@@ -73,7 +69,6 @@ export function seedChats(now: number): SampleChat[] {
     },
     {
       id: "sneaker",
-      userId: sampleUserId,
       title: "Sneaker Launch",
       product: "sneaker",
       photoUrl: productPhoto("sneaker"),
@@ -91,7 +86,6 @@ export function seedChats(now: number): SampleChat[] {
     },
     {
       id: "headphones",
-      userId: sampleUserId,
       title: "Headphone Ad",
       product: "headphones",
       photoUrl: productPhoto("headphones"),
@@ -112,7 +106,6 @@ export function seedChats(now: number): SampleChat[] {
     },
     {
       id: "skincare",
-      userId: sampleUserId,
       title: "Skincare Product",
       product: "skincare",
       photoUrl: productPhoto("skincare"),
@@ -130,7 +123,6 @@ export function seedChats(now: number): SampleChat[] {
     },
     {
       id: "coffee",
-      userId: sampleUserId,
       title: "Coffee Brand",
       product: "coffee",
       photoUrl: productPhoto("coffee"),
@@ -144,19 +136,6 @@ export function seedChats(now: number): SampleChat[] {
           productPhoto("coffee"),
         ),
         assistant("coffee-2", "Good start. What should the scene feel like?", october(22)),
-      ],
-    },
-    {
-      id: "not-yours",
-      userId: otherUserId,
-      title: "Someone else’s chat",
-      product: "perfume",
-      photoUrl: null,
-      variations: 2,
-      selectedAdId: null,
-      messages: [
-        user("not-yours-1", "This belongs to another user.", today),
-        assistant("not-yours-2", "Nobody else can open it.", today, ["succeeded"]),
       ],
     },
   ];

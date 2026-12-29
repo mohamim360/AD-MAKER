@@ -1,4 +1,5 @@
 import "server-only";
+import { notFound } from "next/navigation";
 import type {
   EditAdInput,
   GenerateAdsInput,
@@ -7,14 +8,17 @@ import type {
   StartChatInput,
 } from "@/lib/studio/schemas";
 import type { Account, Ad, AdStatus, Chat, ChatSummary, Message } from "../types";
-import { adPhoto, avatarPhoto, type Product, productFrom } from "./photos";
-import { sampleUserId, seedChats } from "./seed";
+import { adPhoto, type Product, productFrom } from "./photos";
+import { seedChats } from "./seed";
 
 /*
  * Sample data, kept in memory and lost on restart. Delete this folder and
  * `public/samples` when the database arrives. It makes no images: a new ad only
  * plays its states on a timer and ends as a sample photo, so nothing here says
  * how the real flow behaves.
+ *
+ * Every user has their own chats. Production answers "not found", because these
+ * ads would look like real ones there.
  */
 
 const WAIT_MS = 3_000;
@@ -43,7 +47,6 @@ export type SampleMessage = {
 
 export type SampleChat = {
   id: string;
-  userId: string;
   title: string;
   /** Picks the sample ads this chat ends with. */
   product: Product;
@@ -54,30 +57,35 @@ export type SampleChat = {
   messages: SampleMessage[];
 };
 
-type Store = {
+type UserStore = {
   chats: Map<string, SampleChat>;
   /** What each `requestId` already returned. */
   results: Map<string, string | boolean>;
 };
 
 // On `globalThis`, because pages and route handlers can load this file separately.
-const shared = globalThis as { admakerSampleChats?: Store };
+const shared = globalThis as { admakerSampleUsers?: Map<string, UserStore> };
 
-function store() {
-  shared.admakerSampleChats ??= {
-    chats: new Map(seedChats(Date.now()).map((chat) => [chat.id, chat])),
-    results: new Map(),
-  };
-  return shared.admakerSampleChats;
+function storeOf(userId: string): UserStore {
+  if (process.env.NODE_ENV !== "development") notFound();
+  shared.admakerSampleUsers ??= new Map();
+  let store = shared.admakerSampleUsers.get(userId);
+  if (!store) {
+    store = {
+      chats: new Map(seedChats(Date.now()).map((chat) => [chat.id, chat])),
+      results: new Map(),
+    };
+    shared.admakerSampleUsers.set(userId, store);
+  }
+  return store;
 }
 
 function chatsOf(userId: string) {
-  return [...store().chats.values()].filter((chat) => chat.userId === userId);
+  return [...storeOf(userId).chats.values()];
 }
 
 function findChat(userId: string, chatId: string) {
-  const chat = store().chats.get(chatId);
-  return chat?.userId === userId ? chat : undefined;
+  return storeOf(userId).chats.get(chatId);
 }
 
 function once<Result extends string | boolean>(
@@ -85,12 +93,11 @@ function once<Result extends string | boolean>(
   requestId: string,
   run: () => Result,
 ): Result {
-  const { results } = store();
-  const key = `${userId}:${requestId}`;
-  const earlier = results.get(key);
+  const { results } = storeOf(userId);
+  const earlier = results.get(requestId);
   if (earlier !== undefined) return earlier as Result;
   const result = run();
-  results.set(key, result);
+  results.set(requestId, result);
   return result;
 }
 
@@ -190,12 +197,8 @@ function titleFrom(prompt: string) {
 }
 
 export function getAccount(userId: string): Account {
-  return {
-    name: userId === sampleUserId ? "Ada Muse" : "Someone else",
-    photoUrl: avatarPhoto,
-    credits: 240,
-    maxVariations: 4,
-  };
+  storeOf(userId);
+  return { credits: 240, maxVariations: 4 };
 }
 
 export function listChats(userId: string): ChatSummary[] {
@@ -233,7 +236,6 @@ export function startChat(userId: string, input: StartChatInput): string {
   return once(userId, input.requestId, () => {
     const chat: SampleChat = {
       id: crypto.randomUUID(),
-      userId,
       title: titleFrom(input.prompt),
       product: productFrom(input.prompt),
       photoUrl: input.photoRef,
@@ -243,7 +245,7 @@ export function startChat(userId: string, input: StartChatInput): string {
       messages: [],
     };
     addTurn(chat, input.prompt, input.photoRef, "set", newAds(input.variations, input.prompt));
-    store().chats.set(chat.id, chat);
+    storeOf(userId).chats.set(chat.id, chat);
     return chat.id;
   });
 }
@@ -300,5 +302,5 @@ export function selectAd(userId: string, input: SelectAdInput): boolean {
 }
 
 export function deleteChat(userId: string, chatId: string): boolean {
-  return findChat(userId, chatId) ? store().chats.delete(chatId) : false;
+  return storeOf(userId).chats.delete(chatId);
 }

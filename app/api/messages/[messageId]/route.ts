@@ -1,4 +1,4 @@
-import { requireUserId } from "@/lib/auth";
+import { requireApiUserId } from "@/lib/auth";
 import { getMessage } from "@/lib/data/chats";
 import { idSchema } from "@/lib/studio/schemas";
 
@@ -7,7 +7,7 @@ export async function GET(
   _request: Request,
   { params }: RouteContext<"/api/messages/[messageId]">,
 ) {
-  const userId = await requireUserId();
+  const userId = await requireApiUserId();
   const id = idSchema.safeParse((await params).messageId);
   const message = id.success ? await getMessage(userId, id.data) : null;
   if (!message) return Response.json({ error: "Not found" }, { status: 404 });

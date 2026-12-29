@@ -1,4 +1,5 @@
 import "server-only";
+import { connection } from "next/server";
 import type {
   EditAdInput,
   GenerateAdsInput,
@@ -18,18 +19,24 @@ import type { Account, Chat, ChatSummary, Message } from "./types";
  * - `userId` comes first, and someone else's data looks the same as missing data.
  * - A repeated `requestId` returns the first result and does nothing else.
  * - An edit or a retry makes a new ad. A finished ad never changes.
+ *
+ * The reads wait for `connection()`, because the sample store works out each ad's
+ * state from the clock, and Next.js may otherwise render that ahead of the visit.
  */
 
 export async function getAccount(userId: string): Promise<Account> {
+  await connection();
   return sample.getAccount(userId);
 }
 
 /** Newest first. */
 export async function listChats(userId: string): Promise<ChatSummary[]> {
+  await connection();
   return sample.listChats(userId);
 }
 
 export async function getChat(userId: string, chatId: string): Promise<Chat | null> {
+  await connection();
   return sample.getChat(userId, chatId);
 }
 
@@ -37,6 +44,7 @@ export async function getMessage(
   userId: string,
   messageId: string,
 ): Promise<Message | null> {
+  await connection();
   return sample.getMessage(userId, messageId);
 }
 

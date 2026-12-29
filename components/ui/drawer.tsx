@@ -22,6 +22,7 @@ export function Drawer({ open, onClose, title, children }: DrawerProps) {
     return () => element.close();
   }, [open]);
 
+  // It ends at `translate: none`, because any other value would trap fixed boxes inside it.
   return (
     <dialog
       ref={dialog}
@@ -30,7 +31,7 @@ export function Drawer({ open, onClose, title, children }: DrawerProps) {
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="m-0 h-dvh max-h-none w-80 max-w-[88vw] -translate-x-full bg-cream text-ink transition-transform duration-200 backdrop:bg-ink/45 open:translate-x-0 motion-reduce:transition-none starting:open:-translate-x-full"
+      className="m-0 h-dvh max-h-none w-80 max-w-[88vw] -translate-x-full bg-cream text-ink transition-transform duration-200 backdrop:bg-ink/45 open:translate-none motion-reduce:transition-none starting:open:-translate-x-full"
     >
       {open && (
         <div className="flex h-full flex-col p-4">

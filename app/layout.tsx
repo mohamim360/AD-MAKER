@@ -1,5 +1,8 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Inter, Kode_Mono } from "next/font/google";
+import { look } from "@/lib/clerk/look";
+import { words } from "@/lib/clerk/words";
 import "./globals.css";
 
 const kodeMono = Kode_Mono({
@@ -23,7 +26,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${kodeMono.variable} ${inter.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <ClerkProvider appearance={look} localization={words} afterSignOutUrl="/sign-in">
+          {children}
+        </ClerkProvider>
+      </body>
     </html>
   );
 }
