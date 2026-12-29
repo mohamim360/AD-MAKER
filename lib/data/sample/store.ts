@@ -7,13 +7,14 @@ import type {
   StartChatInput,
 } from "@/lib/studio/schemas";
 import type { Account, Ad, AdStatus, Chat, ChatSummary, Message } from "../types";
-import { type AdPhoto, adPhotos, avatarPhoto } from "./photos";
+import { adPhoto, avatarPhoto, type Product, productFrom } from "./photos";
 import { sampleUserId, seedChats } from "./seed";
 
 /*
- * Sample data, kept in memory and lost on restart. Delete this folder when the
- * database arrives. It makes no images: a new ad only plays its states on a timer
- * and ends as a sample photo, so nothing here says how the real flow behaves.
+ * Sample data, kept in memory and lost on restart. Delete this folder and
+ * `public/samples` when the database arrives. It makes no images: a new ad only
+ * plays its states on a timer and ends as a sample photo, so nothing here says
+ * how the real flow behaves.
  */
 
 const WAIT_MS = 3_000;
@@ -22,7 +23,8 @@ const NEXT_AD_MS = 1_300;
 
 export type SampleAd = {
   id: string;
-  photo: AdPhoto;
+  /** Which framing of the product's ad it ends as. */
+  framing: number;
   /** A fixed status, or times that the status is worked out from on every read. */
   status:
     | AdStatus
@@ -43,6 +45,8 @@ export type SampleChat = {
   id: string;
   userId: string;
   title: string;
+  /** Picks the sample ads this chat ends with. */
+  product: Product;
   photoUrl: string | null;
   variations: number;
   selectedAdId: string | null;
@@ -57,14 +61,14 @@ type Store = {
 };
 
 // On `globalThis`, because pages and route handlers can load this file separately.
-const shared = globalThis as { admuseSampleStore?: Store };
+const shared = globalThis as { admuseSampleChats?: Store };
 
 function store() {
-  shared.admuseSampleStore ??= {
+  shared.admuseSampleChats ??= {
     chats: new Map(seedChats(Date.now()).map((chat) => [chat.id, chat])),
     results: new Map(),
   };
-  return shared.admuseSampleStore;
+  return shared.admuseSampleChats;
 }
 
 function chatsOf(userId: string) {
@@ -97,8 +101,9 @@ function statusOf({ status }: SampleAd): AdStatus {
   return now < status.endsAt ? "running" : status.ends;
 }
 
-function toAd(ad: SampleAd): Ad {
+function toAd(ad: SampleAd, product: Product): Ad {
   const status = statusOf(ad);
+  const photo = adPhoto(product, ad.framing);
   const image = (src: string) => ({ src, downloadUrl: src });
   return {
     id: ad.id,
@@ -106,9 +111,9 @@ function toAd(ad: SampleAd): Ad {
     images:
       status === "succeeded"
         ? {
-            square: image(ad.photo.square),
-            portrait: image(ad.photo.portrait),
-            wide: image(ad.photo.wide),
+            square: image(photo.square),
+            portrait: image(photo.portrait),
+            wide: image(photo.wide),
           }
         : null,
   };
@@ -126,8 +131,8 @@ function textFor(making: "set" | "edit", ads: Ad[]) {
   return failed ? `${made} ${failed} didn’t work.` : made;
 }
 
-function toMessage(message: SampleMessage): Message {
-  const ads = message.ads.map(toAd);
+function toMessage(message: SampleMessage, product: Product): Message {
+  const ads = message.ads.map((ad) => toAd(ad, product));
   return {
     id: message.id,
     author: message.author,
@@ -142,11 +147,11 @@ function toMessage(message: SampleMessage): Message {
 }
 
 /** A prompt with the word "fail" makes the first ad fail, to try that state. */
-function newAds(count: number, prompt: string, firstPhoto = 0): SampleAd[] {
+function newAds(count: number, prompt: string, firstFraming = 0): SampleAd[] {
   const startsAt = Date.now() + WAIT_MS;
   return Array.from({ length: count }, (_, index) => ({
     id: crypto.randomUUID(),
-    photo: adPhotos[(firstPhoto + index) % adPhotos.length],
+    framing: firstFraming + index,
     status: {
       startsAt,
       endsAt: startsAt + FIRST_AD_MS + index * NEXT_AD_MS,
@@ -212,15 +217,16 @@ export function getChat(userId: string, chatId: string): Chat | null {
     title: chat.title,
     variations: chat.variations,
     selectedAdId: chat.selectedAdId,
-    messages: chat.messages.map(toMessage),
+    messages: chat.messages.map((message) => toMessage(message, chat.product)),
   };
 }
 
 export function getMessage(userId: string, messageId: string): Message | null {
-  const message = chatsOf(userId)
-    .flatMap((chat) => chat.messages)
-    .find((item) => item.id === messageId);
-  return message ? toMessage(message) : null;
+  for (const chat of chatsOf(userId)) {
+    const message = chat.messages.find((item) => item.id === messageId);
+    if (message) return toMessage(message, chat.product);
+  }
+  return null;
 }
 
 export function startChat(userId: string, input: StartChatInput): string {
@@ -229,6 +235,7 @@ export function startChat(userId: string, input: StartChatInput): string {
       id: crypto.randomUUID(),
       userId,
       title: titleFrom(input.prompt),
+      product: productFrom(input.prompt),
       photoUrl: input.photoRef,
       variations: input.variations,
       selectedAdId: null,
@@ -258,8 +265,8 @@ export function editAd(userId: string, input: EditAdInput): boolean {
       .flatMap((message) => message.ads)
       .find((ad) => ad.id === input.adId);
     if (!chat || !source || statusOf(source) !== "succeeded") return false;
-    const nextPhoto = adPhotos.indexOf(source.photo) + 1;
-    addTurn(chat, input.prompt, null, "edit", newAds(1, input.prompt, nextPhoto));
+    const ads = newAds(1, input.prompt, source.framing + 1);
+    addTurn(chat, input.prompt, null, "edit", ads);
     return true;
   });
 }
@@ -273,7 +280,7 @@ export function retryAd(userId: string, input: RetryAdInput): boolean {
         const failed = message.ads[index];
         if (statusOf(failed) !== "failed") return false;
         const [fresh] = newAds(1, "");
-        message.ads[index] = { ...fresh, photo: failed.photo };
+        message.ads[index] = { ...fresh, framing: failed.framing };
         message.text = { making: message.ads.length > 1 ? "set" : "edit" };
         return true;
       }

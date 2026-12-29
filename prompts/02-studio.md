@@ -23,7 +23,7 @@ In development, a user opens `/studio`, adds a product photo, describes the ad, 
 
 Answered by the user:
 
-- Decision: photos are **cropped from the design image** as placeholders, because that matches it exactly.
+- Decision: photos are **cropped from the design image** as placeholders, because that matches it exactly. (Replaced later, see "Update" under Result.)
 - Decision: Generate **plays the states on a timer**, because the live flow can then be tried. `AGENTS.md` says there is no fake image provider, so the timer lives only in `lib/data/sample/` and is deleted with it. Nothing in it is a test of the real flow.
 - Decision: the **arrow edits the selected ad, and Generate makes new variations**, because the drawn text is "Describe your next edit…". In a chat with no ads yet, both generate.
 - Decision: phones show **Chat and Preview as two tabs**, with the prompt box at the bottom and the chat list in a drawer.
@@ -220,7 +220,7 @@ Commits go on a new branch, `studio`, and are not pushed.
 
 ## Risks and open questions
 
-- The second and third perfume photos exist only as 135 px thumbnails, so they look clearly blurry in the large preview. Sharper files with the same names in `lib/data/sample/photos/` fix it.
+- The second and third perfume photos exist only as 135 px thumbnails, so they look clearly blurry in the large preview. Sharper files with the same names in `lib/data/sample/photos/` fix it. (Fixed by the new sample pictures.)
 - "Not found" pages inside `<Suspense>` may answer with status 200 and not 404, because streaming has already started. The content is still the "not found" page.
 - The … menu is placed with CSS anchor positioning. In browsers without it, the menu opens in the middle of the screen.
 - `Chat.selectedAssetId` in the real model can only hold a finished ad, so picking an unfinished one stays in the browser.
@@ -240,7 +240,9 @@ Different from the plan:
 
 Accepted differences from the image: buttons are pills. The preview is 4:5 and not 3:4, so it is about 43 px shorter, and everything below it sits higher. The logo mark has one color. Kode Mono is wider and lighter than the drawn letters. The chat row shows 10:25, the time of its last message, where the image shows 10:24.
 
-Known limits: the second and third perfume photos are blurry when large. Missing chats show the "not found" page with status 200. The Pricing tab logs a 404 until its page exists.
+Update, 29 Dec 2026: the user supplied new sample pictures, so the crops from the design are gone. `public/samples/ads` holds three framings (full, close, low) of one ad per product in all three formats, `public/samples/products` holds the thumbnails, and each chat now ends with ads of its own product. The skincare thumbnail is cut from its ad, because there is no separate product photo.
+
+Known limits: variations are framings of one ad, not different ads. Missing chats show the "not found" page with status 200. The Pricing tab logs a 404 until its page exists.
 
 One prompt that would have done it: "Build /studio from this image with our design system, adding the missing components to it. The arrow edits the selected ad and Generate makes a new set. Phones get Chat and Preview tabs. Keep sample data behind lib/data/chats.ts, play the ad states on a timer there, and answer not found in production."
 

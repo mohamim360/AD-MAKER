@@ -1,6 +1,6 @@
 import type { AdStatus } from "../types";
 import type { SampleAd, SampleChat, SampleMessage } from "./store";
-import { adPhotos, productPhotos } from "./photos";
+import { productPhoto } from "./photos";
 
 export const sampleUserId = "sample-user";
 /** Owns one chat, so the ownership rule can be tried: `/studio/not-yours` is not found. */
@@ -25,7 +25,7 @@ function assistant(
 ): SampleMessage {
   const ads: SampleAd[] = statuses.map((status, index) => ({
     id: `${id}-ad-${index + 1}`,
-    photo: adPhotos[index % adPhotos.length],
+    framing: index,
     status,
   }));
   return { id, author: "assistant", text, photoUrl: null, createdAt: createdAt.getTime(), ads };
@@ -48,7 +48,8 @@ export function seedChats(now: number): SampleChat[] {
       id: "perfume",
       userId: sampleUserId,
       title: "Perfume Campaign",
-      photoUrl: productPhotos.perfume,
+      product: "perfume",
+      photoUrl: productPhoto("perfume"),
       variations: 3,
       selectedAdId: "perfume-4-ad-1",
       messages: [
@@ -74,7 +75,8 @@ export function seedChats(now: number): SampleChat[] {
       id: "sneaker",
       userId: sampleUserId,
       title: "Sneaker Launch",
-      photoUrl: productPhotos.sneaker,
+      product: "sneaker",
+      photoUrl: productPhoto("sneaker"),
       variations: 3,
       selectedAdId: null,
       messages: [
@@ -82,7 +84,7 @@ export function seedChats(now: number): SampleChat[] {
           "sneaker-1",
           "Launch ad for our new running shoe. Fast, bright, city at dawn.",
           october(26),
-          productPhotos.sneaker,
+          productPhoto("sneaker"),
         ),
         assistant("sneaker-2", "Making 3 ads.", october(26), ["running", "running", "queued"]),
       ],
@@ -91,7 +93,8 @@ export function seedChats(now: number): SampleChat[] {
       id: "headphones",
       userId: sampleUserId,
       title: "Headphone Ad",
-      photoUrl: productPhotos.headphones,
+      product: "headphones",
+      photoUrl: productPhoto("headphones"),
       variations: 2,
       selectedAdId: null,
       messages: [
@@ -99,7 +102,7 @@ export function seedChats(now: number): SampleChat[] {
           "headphones-1",
           "Studio shot of our headphones on brushed steel.",
           october(25),
-          productPhotos.headphones,
+          productPhoto("headphones"),
         ),
         assistant("headphones-2", "None of these worked. Try again.", october(25), [
           "failed",
@@ -111,7 +114,8 @@ export function seedChats(now: number): SampleChat[] {
       id: "skincare",
       userId: sampleUserId,
       title: "Skincare Product",
-      photoUrl: productPhotos.skincare,
+      product: "skincare",
+      photoUrl: productPhoto("skincare"),
       variations: 3,
       selectedAdId: null,
       messages: [
@@ -119,7 +123,7 @@ export function seedChats(now: number): SampleChat[] {
           "skincare-1",
           "Calm, clean ad for our night cream. Stone and water.",
           october(24),
-          productPhotos.skincare,
+          productPhoto("skincare"),
         ),
         assistant("skincare-2", "Making 3 ads.", october(24), ["queued", "queued", "queued"]),
       ],
@@ -128,7 +132,8 @@ export function seedChats(now: number): SampleChat[] {
       id: "coffee",
       userId: sampleUserId,
       title: "Coffee Brand",
-      photoUrl: productPhotos.coffee,
+      product: "coffee",
+      photoUrl: productPhoto("coffee"),
       variations: 2,
       selectedAdId: null,
       messages: [
@@ -136,7 +141,7 @@ export function seedChats(now: number): SampleChat[] {
           "coffee-1",
           "We need an ad for our travel mug.",
           october(22),
-          productPhotos.coffee,
+          productPhoto("coffee"),
         ),
         assistant("coffee-2", "Good start. What should the scene feel like?", october(22)),
       ],
@@ -145,6 +150,7 @@ export function seedChats(now: number): SampleChat[] {
       id: "not-yours",
       userId: otherUserId,
       title: "Someone else’s chat",
+      product: "perfume",
       photoUrl: null,
       variations: 2,
       selectedAdId: null,

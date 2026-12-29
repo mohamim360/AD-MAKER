@@ -1,36 +1,42 @@
 import type { AdFormat } from "../types";
-import mintPortrait from "./photos/ad-mint-portrait.png";
-import mintSquare from "./photos/ad-mint-square.png";
-import mintWide from "./photos/ad-mint-wide.png";
-import peachPortrait from "./photos/ad-peach-portrait.png";
-import peachSquare from "./photos/ad-peach-square.png";
-import peachWide from "./photos/ad-peach-wide.png";
-import sagePortrait from "./photos/ad-sage-portrait.png";
-import sageSquare from "./photos/ad-sage-square.png";
-import sageWide from "./photos/ad-sage-wide.png";
 import avatar from "./photos/avatar.png";
-import coffee from "./photos/product-coffee.png";
-import headphones from "./photos/product-headphones.png";
-import perfume from "./photos/product-perfume.png";
-import skincare from "./photos/product-skincare.png";
-import sneaker from "./photos/product-sneaker.png";
 
-/* Placeholders, cropped from `prompt-assets/admuse-studio.png`. */
+/*
+ * Placeholders, cut from the pictures in `public/samples`. Each product has one
+ * finished ad, so its variations are three framings of that ad.
+ */
 
-export type AdPhoto = Record<AdFormat, string>;
+export type Product = "perfume" | "sneaker" | "headphones" | "skincare" | "coffee";
 
-export const adPhotos: AdPhoto[] = [
-  { square: mintSquare.src, portrait: mintPortrait.src, wide: mintWide.src },
-  { square: peachSquare.src, portrait: peachPortrait.src, wide: peachWide.src },
-  { square: sageSquare.src, portrait: sagePortrait.src, wide: sageWide.src },
-];
+const framings = ["full", "close", "low"];
 
-export const productPhotos = {
-  perfume: perfume.src,
-  sneaker: sneaker.src,
-  headphones: headphones.src,
-  skincare: skincare.src,
-  coffee: coffee.src,
-};
+/** Any number works. After the last framing it starts again. */
+export function adPhoto(
+  product: Product,
+  framing: number,
+): Record<AdFormat, string> {
+  const name = `/samples/ads/${product}-${framings[framing % framings.length]}`;
+  return {
+    square: `${name}-square.jpg`,
+    portrait: `${name}-portrait.jpg`,
+    wide: `${name}-wide.jpg`,
+  };
+}
+
+export function productPhoto(product: Product) {
+  return `/samples/products/${product}.jpg`;
+}
 
 export const avatarPhoto = avatar.src;
+
+const words: [Product, RegExp][] = [
+  ["sneaker", /sneaker|shoe|trainer/i],
+  ["headphones", /headphone|earphone|headset/i],
+  ["skincare", /skin|cream|serum|jar/i],
+  ["coffee", /coffee|mug|cup/i],
+];
+
+/** Which sample ads fit a prompt. It only looks for words, and perfume is the default. */
+export function productFrom(prompt: string): Product {
+  return words.find(([, pattern]) => pattern.test(prompt))?.[0] ?? "perfume";
+}
