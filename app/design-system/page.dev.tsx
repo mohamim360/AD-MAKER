@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Sheet } from "./_parts/sheet";
 import { States } from "./_parts/states";
 
-export const metadata: Metadata = { title: "Design system · AdMuse" };
+export const metadata: Metadata = { title: "Design system · AdMaker" };
 
 /**
  * Development only: `next.config.ts` skips `*.dev.tsx` pages in production.

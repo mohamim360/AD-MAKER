@@ -61,14 +61,14 @@ type Store = {
 };
 
 // On `globalThis`, because pages and route handlers can load this file separately.
-const shared = globalThis as { admuseSampleChats?: Store };
+const shared = globalThis as { admakerSampleChats?: Store };
 
 function store() {
-  shared.admuseSampleChats ??= {
+  shared.admakerSampleChats ??= {
     chats: new Map(seedChats(Date.now()).map((chat) => [chat.id, chat])),
     results: new Map(),
   };
-  return shared.admuseSampleChats;
+  return shared.admakerSampleChats;
 }
 
 function chatsOf(userId: string) {

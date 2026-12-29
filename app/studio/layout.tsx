@@ -6,7 +6,7 @@ import { getAccount, listChats } from "@/lib/data/chats";
 import { ChatSidebar } from "./_parts/chat-sidebar";
 import { SidebarFallback } from "./_parts/fallbacks";
 
-export const metadata: Metadata = { title: "Studio · AdMuse" };
+export const metadata: Metadata = { title: "Studio · AdMaker" };
 
 const hrefs = { studio: "/studio", pricing: "/pricing" };
 

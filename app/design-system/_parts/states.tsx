@@ -52,7 +52,7 @@ const type = [
   { token: "display", sample: "font-display text-display uppercase", text: "Display" },
   { token: "h1", sample: "font-display text-h1", text: "H1 Headline" },
   { token: "h2", sample: "font-display text-h2", text: "H2 Subhead" },
-  { token: "logo", sample: "font-display text-logo", text: "AdMuse" },
+  { token: "logo", sample: "font-display text-logo", text: "AdMaker" },
   { token: "eyebrow", sample: "font-display text-eyebrow uppercase", text: "Eyebrow" },
   { token: "tab", sample: "font-display text-tab uppercase", text: "Header tab" },
   { token: "label", sample: "font-display text-label uppercase", text: "Button label" },

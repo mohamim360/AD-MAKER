@@ -31,7 +31,7 @@ export function Header({ active, hrefs, user, className }: HeaderProps) {
       <Logo className="max-[379px]:[&>span]:sr-only" />
       <nav
         aria-label="Main"
-        className="order-last grid w-full grid-cols-2 gap-2 lg:order-none lg:mx-auto lg:flex lg:w-auto lg:gap-5"
+        className="order-last grid w-full grid-cols-2 gap-2 lg:order-none lg:mx-auto lg:flex lg:w-auto lg:gap-2 xl:gap-5"
       >
         {tabs.map((tab) => (
           <NavItem
@@ -46,7 +46,7 @@ export function Header({ active, hrefs, user, className }: HeaderProps) {
           </NavItem>
         ))}
       </nav>
-      <div className="ml-auto flex items-center gap-1.5 lg:ml-0 lg:gap-7.5">
+      <div className="ml-auto flex items-center gap-1.5 lg:ml-0 lg:gap-3 xl:gap-7.5">
         {user && (
           <Pill variant="sage" size="lg">
             <Zap aria-hidden className="size-5 fill-brand text-brand" strokeWidth={1} />

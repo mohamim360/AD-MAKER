@@ -36,7 +36,7 @@ type PreviewProps = {
 
 function fileName(url: string, index: number, label: string) {
   const extension = /\.(png|jpe?g|webp)(?:\?|$)/i.exec(url)?.[1] ?? "png";
-  return `admuse-ad-${index + 1}-${label.replace(":", "x")}.${extension}`;
+  return `admaker-ad-${index + 1}-${label.replace(":", "x")}.${extension}`;
 }
 
 /** The large ad, its set, and what can be done with it. */

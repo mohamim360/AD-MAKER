@@ -84,7 +84,7 @@ function Hero() {
           system
         </h1>
         <p className="mt-2 font-display text-pill uppercase lg:text-eyebrow">
-          The visual language of AdMuse
+          The visual language of AdMaker
         </p>
       </div>
 
@@ -119,7 +119,7 @@ function Hero() {
         className="absolute top-10.5 right-2.5 flex gap-1 max-lg:hidden"
       >
         <span className="font-display text-micro text-barcode [writing-mode:vertical-rl]">
-          ADMUSE 0123456789 DS01
+          ADMAKER 0123456789 DS01
         </span>
         <Barcode vertical />
       </div>
