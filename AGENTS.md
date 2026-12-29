@@ -17,6 +17,7 @@ This file is the project's memory and holds every decision that is still true. E
 
 ## Brand
 
+- Name. The product is AdMaker. The design images still say AdMuse, so never copy that name from them.
 - Look. Cream backgrounds, ink type, and yellow only for the main action and the active side nav item, because the design uses it for both. The tokens in `app/globals.css` are the source of truth.
 - Fonts and icons. Kode Mono for display, Inter for body and `lucide-react` for icons, because they match the drawn designs (the image's "Space Grotesk" label is wrong).
 - Voice. Short, plain and confident. Never invent testimonials, logos or usage numbers.
