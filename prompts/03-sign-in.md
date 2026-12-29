@@ -228,7 +228,7 @@ Every check in Verification passed:
 - **Lint, types, build:** all pass. Side by side they ran out of memory once on this computer, so types were run again alone.
 - **Journey:** Ada signed up with the code 424242, landed in the studio with no organization step, started a chat, signed out, opened the chat's address, signed in and landed on that chat. After sign out, back showed the sign in form and no chat.
 - **Proof of the principle:** with the proxy's redirect off, `/`, `/studio`, two chat pages and `/design-system` sent a signed out visitor to sign in with no data in the answer. All six actions refused, the message route answered 404, and Ada saw exactly the same before and after. The same calls made by Ada worked.
-- **Proof of ownership:** Max got "not found" for Ada's chat and its message. His `generateAds`, `editAd` and `retryAd` calls were refused, his `selectAd` and `deleteChat` calls did nothing, and Ada's chat was unchanged.
+- **Proof of ownership:** Max got "not found" for Ada's chat and its message. Max's `generateAds`, `editAd` and `retryAd` calls were refused, the `selectAd` and `deleteChat` calls did nothing, and Ada's chat was unchanged.
 - **Proof for production:** `next start` redirected signed out visitors, and Ada saw no sample chat.
 - **Keyboard:** sign in, the code step and the account menu work without a mouse, and Escape gives the focus back to the menu's button.
 - **Layout:** no sideways scroll on either page at 320, 390, 768, 1024, 1280 and 1440 px.
