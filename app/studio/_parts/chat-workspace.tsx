@@ -104,7 +104,10 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
             chatId={chat.id}
             selected={selected}
             promptRef={promptRef}
-            onSent={() => setPicked(null)}
+            onSent={() => {
+              setPicked(null);
+              setView("chat");
+            }}
             onEdit={edit}
             onResize={() => {
               setResizing(true);

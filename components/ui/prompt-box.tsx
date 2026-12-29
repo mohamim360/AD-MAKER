@@ -52,7 +52,7 @@ export function PromptBox({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           onKeyDown={handleKeyDown}
-          className="field-sizing-content max-h-32 min-h-6 min-w-0 flex-1 resize-none self-center bg-transparent px-1.5 text-body outline-none placeholder:text-muted"
+          className="field-sizing-content max-h-34 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.75 text-body outline-none placeholder:text-muted pointer-coarse:py-2.5"
         />
         {trailing}
       </div>
