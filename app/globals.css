@@ -1,26 +1,198 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * AdMuse design tokens. This file is the only place with raw colors, fonts and radii.
+ * `static` keeps every token available as a CSS variable, for example for Clerk theming.
+ */
+@theme static {
+  /* Clear Tailwind's defaults, so a class outside the design system does nothing. */
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --blur-*: initial;
+
+  /* Palette, from the hex codes printed in the design. */
+  --color-cream: #faf6ed;
+  --color-ink: #0b0f1a;
+  --color-mint: #cdefe4;
+  --color-teal: #6ecfc0;
+  --color-yellow: #ffd45c;
+
+  /* Supporting shades, measured from the design. */
+  --color-white: #ffffff;
+  --color-brand: #00c3b6;
+  --color-mint-soft: #dbefe2;
+  --color-sage: #ebefe6;
+  --color-muted: #565b61;
+  --color-line-strong: #4e525c;
+  --color-line: #737980;
+  --color-line-soft: #d8d7d2;
+  --color-barcode: #b8b7b5;
+
+  /* Not in the design. Errors only. */
+  --color-danger: #b42318;
+
+  /* Hover and pressed shades, mixed from the palette. */
+  --color-ink-hover: color-mix(in oklab, var(--color-ink) 86%, var(--color-white));
+  --color-ink-pressed: color-mix(in oklab, var(--color-ink) 74%, var(--color-white));
+  --color-yellow-hover: color-mix(in oklab, var(--color-yellow) 96%, var(--color-ink));
+  --color-yellow-pressed: color-mix(in oklab, var(--color-yellow) 91%, var(--color-ink));
+  --color-mint-hover: color-mix(in oklab, var(--color-mint) 94%, var(--color-ink));
+  --color-mint-pressed: color-mix(in oklab, var(--color-mint) 88%, var(--color-ink));
+  --color-cream-hover: color-mix(in oklab, var(--color-cream) 95%, var(--color-ink));
+  --color-cream-pressed: color-mix(in oklab, var(--color-cream) 90%, var(--color-ink));
+
+  /* Type */
+  --font-display: var(--font-kode-mono), ui-monospace, monospace;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --text-display: 5rem;
+  --text-display--line-height: 4.8125rem;
+  --text-display--letter-spacing: -0.06em;
+  --text-display--font-weight: 700;
+  --text-h1: 3rem;
+  --text-h1--line-height: 3.25rem;
+  --text-h1--letter-spacing: -0.06em;
+  --text-h1--font-weight: 700;
+  --text-h2: 1.5rem;
+  --text-h2--line-height: 1.75rem;
+  --text-h2--letter-spacing: -0.06em;
+  --text-h2--font-weight: 600;
+  --text-eyebrow: 1.1875rem;
+  --text-eyebrow--line-height: 1.5rem;
+  --text-eyebrow--letter-spacing: 0.2em;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-tab: 1.1875rem;
+  --text-tab--line-height: 1.5rem;
+  --text-tab--letter-spacing: -0.06em;
+  --text-tab--font-weight: 500;
+  --text-label: 1rem;
+  --text-label--line-height: 1.25rem;
+  --text-label--letter-spacing: -0.06em;
+  --text-label--font-weight: 500;
+  --text-pill: 0.9375rem;
+  --text-pill--line-height: 1.25rem;
+  --text-pill--letter-spacing: -0.06em;
+  --text-pill--font-weight: 500;
+  --text-pill-sm: 0.8125rem;
+  --text-pill-sm--line-height: 1.25rem;
+  --text-pill-sm--letter-spacing: -0.08em;
+  --text-pill-sm--font-weight: 500;
+  --text-logo: 2rem;
+  --text-logo--line-height: 2rem;
+  --text-logo--letter-spacing: -0.06em;
+  --text-logo--font-weight: 700;
+  --text-caption: 0.9375rem;
+  --text-caption--line-height: 1.25rem;
+  --text-micro: 0.4375rem;
+  --text-micro--line-height: 0.5rem;
+  --text-micro--letter-spacing: 0.4em;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.125rem;
+
+  /* Spacing. One step is 4 px, so the 8 pt scale (8, 16, 24, 32, 48) is 2, 4, 6, 8, 12. */
+  --spacing: 0.25rem;
+  --spacing-header: 4.6875rem;
+  --spacing-tab: 2.875rem;
+  --spacing-control: 2.375rem;
+  --spacing-nav: 2rem;
+  --spacing-pill: 2rem;
+  --spacing-pill-choice: 2rem;
+  --spacing-icon-button: 2.875rem;
+  --spacing-round: 3.125rem;
+  --spacing-tile: 3.5rem;
+  --spacing-check: 1.375rem;
+  --spacing-corner: 1.6875rem;
+
+  /* Radii */
+  --radius-check: 0.25rem;
+  --radius-corner: 0.5rem;
+  --radius-tile: 0.75rem;
+  --radius-panel: 1rem;
+  --radius-header: 1.5rem;
+  --radius-pill: 999px;
+
+  /* Glows */
+  --color-glow: color-mix(in oklab, var(--color-teal) 55%, var(--color-brand));
+  --blur-glow: 6px;
+  --glow-streak: radial-gradient(
+    closest-side,
+    var(--color-glow),
+    color-mix(in oklab, var(--color-glow) 65%, transparent) 45%,
+    transparent
+  );
+  --glow-underline: linear-gradient(to right, var(--color-glow), transparent);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
+/* Touch screens get 44 px targets. */
+@media (pointer: coarse) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --spacing-control: 2.75rem;
+    --spacing-nav: 2.75rem;
+    --spacing-pill-choice: 2.75rem;
+    --spacing-icon-button: 2.875rem;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/*
+ * `data-show` pins a component in a state, so the design system page can display
+ * hover, pressed and focus side by side.
+ */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  &[data-show="hover"] {
+    @slot;
+  }
+}
+@custom-variant active {
+  &:active {
+    @slot;
+  }
+  &[data-show="pressed"] {
+    @slot;
+  }
+}
+
+@utility focus-ring {
+  &:focus-visible,
+  &[data-show="focus"] {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+/* For a wrapper that draws the ring of the input inside it. */
+@utility focus-ring-input {
+  &:has(input:focus-visible),
+  &:has(input[data-show="focus"]) {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+@utility glow-streak {
+  background-image: var(--glow-streak);
+  filter: blur(var(--blur-glow));
+}
+
+@utility glow-underline {
+  background-image: var(--glow-underline);
+}
+
+@layer base {
+  body {
+    background: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }
