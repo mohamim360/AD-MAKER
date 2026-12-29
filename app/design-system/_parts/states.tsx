@@ -8,7 +8,6 @@ import {
   Tag,
   Zap,
 } from "lucide-react";
-import type { ReactNode } from "react";
 import { ActionCard } from "@/components/ui/action-card";
 import { Avatar } from "@/components/ui/avatar";
 import { Barcode } from "@/components/ui/barcode";
@@ -31,16 +30,10 @@ import { Pill } from "@/components/ui/pill";
 import { Swatch } from "@/components/ui/swatch";
 import perfume from "../_photos/perfume.png";
 import { sampleHrefs, sampleUser } from "./sheet";
+import { FieldRow, pinned, Row, State } from "./state-grid";
+import { StudioStates } from "./studio-states";
 
-/** `show` pins the look through `data-show`, see `app/globals.css`. */
-const pinned = [
-  { label: "Default", show: undefined },
-  { label: "Hover", show: "hover" },
-  { label: "Pressed", show: "pressed" },
-  { label: "Focus", show: "focus" },
-];
-
-const buttonVariants = ["primary", "action", "secondary", "ghost"] as const;
+const buttonVariants = ["primary", "action", "secondary", "ghost", "mint"] as const;
 
 const supporting = [
   { name: "White", hex: "#FFFFFF", color: "bg-white", outlined: true },
@@ -86,31 +79,6 @@ const radii = [
   { name: "header 24", radius: "rounded-header" },
   { name: "pill", radius: "rounded-pill" },
 ];
-
-function State({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <p className="mb-2 text-small text-muted">{label}</p>
-      {children}
-    </div>
-  );
-}
-
-function Row({ children }: { children: ReactNode }) {
-  return (
-    <div className="mt-5 grid grid-cols-2 items-start gap-x-4 gap-y-5 md:grid-cols-3 xl:grid-cols-6">
-      {children}
-    </div>
-  );
-}
-
-function FieldRow({ children }: { children: ReactNode }) {
-  return (
-    <div className="mt-5 grid items-start gap-x-4 gap-y-5 md:grid-cols-2 xl:grid-cols-4">
-      {children}
-    </div>
-  );
-}
 
 function Tokens() {
   return (
@@ -207,6 +175,16 @@ function ButtonStates() {
             Link
           </Button>
         </State>
+        <State label="small">
+          <Button size="sm" variant="secondary" icon={Download} className="w-full">
+            Small
+          </Button>
+        </State>
+        <State label="large">
+          <Button size="lg" variant="mint" icon={Package} className="w-full">
+            Large
+          </Button>
+        </State>
       </Row>
     </Panel>
   );
@@ -215,7 +193,7 @@ function ButtonStates() {
 function IconButtonStates() {
   return (
     <Panel title="Icon button">
-      {(["square", "round"] as const).map((shape) => (
+      {(["square", "round", "plain"] as const).map((shape) => (
         <Row key={shape}>
           {pinned.map(({ label, show }) => (
             <State key={label} label={`${shape}, ${label.toLowerCase()}`}>
@@ -512,6 +490,14 @@ function SurfaceStates() {
               Content
             </Frame>
           </State>
+          <State label="Frame, one corner left out">
+            <Frame
+              omit="top-left"
+              className="flex h-20 items-center justify-center text-small"
+            >
+              Content
+            </Frame>
+          </State>
           <State label="Barcode, horizontal">
             <Barcode />
           </State>
@@ -545,6 +531,7 @@ export function States() {
       <PillStates />
       <FieldStates />
       <SurfaceStates />
+      <StudioStates />
     </div>
   );
 }

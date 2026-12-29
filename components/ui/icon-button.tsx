@@ -3,8 +3,10 @@ import { cx } from "./cx";
 import type { IconType } from "./icons";
 
 const shapes = {
-  square: "h-10 w-icon-button rounded-tile pointer-coarse:h-icon-button",
-  round: "size-round rounded-pill",
+  square: "h-10 w-icon-button rounded-tile border-line-soft pointer-coarse:h-icon-button",
+  round: "size-round rounded-pill border-line-soft",
+  /** No outline, for use inside another control or a row. */
+  plain: "size-control rounded-pill border-transparent",
 };
 
 type IconButtonProps = Omit<ComponentProps<"button">, "children"> & {
@@ -28,7 +30,7 @@ export function IconButton({
       type={type}
       aria-label={label}
       className={cx(
-        "focus-ring inline-flex shrink-0 items-center justify-center border border-line-soft transition-colors hover:bg-cream-hover active:bg-cream-pressed disabled:pointer-events-none disabled:opacity-45",
+        "focus-ring inline-flex shrink-0 items-center justify-center border transition-colors hover:bg-cream-hover active:bg-cream-pressed disabled:pointer-events-none disabled:opacity-45",
         shapes[shape],
         className,
       )}

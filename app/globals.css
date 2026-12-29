@@ -125,6 +125,17 @@
     transparent
   );
   --glow-underline: linear-gradient(to right, var(--color-glow), transparent);
+
+  /* Motion. A glow crossing an ad while it is being made. */
+  --animate-sweep: sweep 2.4s ease-in-out infinite;
+  @keyframes sweep {
+    from {
+      translate: -90% 0;
+    }
+    to {
+      translate: 90% 0;
+    }
+  }
 }
 
 /* Touch screens get 44 px targets. */
@@ -168,10 +179,10 @@
   }
 }
 
-/* For a wrapper that draws the ring of the input inside it. */
+/* For a wrapper that draws the ring of the text field inside it. */
 @utility focus-ring-input {
-  &:has(input:focus-visible),
-  &:has(input[data-show="focus"]) {
+  &:has(:is(input, textarea):focus-visible),
+  &:has(:is(input, textarea)[data-show="focus"]) {
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
