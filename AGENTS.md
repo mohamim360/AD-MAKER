@@ -59,13 +59,13 @@ Never assume a version. Read `package.json` and `npm ls`, then the docs for thos
 
 Each kind of data has one source of truth. Ask before moving a responsibility.
 
-- **Identity.** Clerk owns it, with the themed `<SignIn />` and `<SignUp />`. `proxy.ts` is the optimistic gate with an allow list (`/sign-in`, `/sign-up`, `/pricing`). `requireUserId()` in `lib/auth.ts` is the real check, and it goes on the first line of every page, layout, route handler and server action. A thin `User` row (its id is the Clerk user id) is inserted with the first write, for foreign keys. Never copy email, name or plan.
-- **Identity for now.** Until Clerk arrives, `requireUserId()` returns the sample user in development and "not found" in production, because the sample store is shared by every visitor.
+- **Identity.** Clerk owns it, with the themed `<SignIn />` and `<SignUp />`. `proxy.ts` is the optimistic gate with an allow list (`/sign-in`, `/sign-up`, `/pricing`). The real check is in `lib/auth.ts`, on the first line of every page, layout and server action (`requireUserId()`, which sends to sign in) and every route handler (`requireApiUserId()`, which answers 404, because a redirect would hand a page to code that expects data). A thin `User` row (its id is the Clerk user id) is inserted with the first write, for foreign keys. Never copy email, name or plan.
+- **Sign in form.** It asks for the email first and then the password, because Clerk's component only works that way. Looks are in `lib/clerk/look.ts` and words in `lib/clerk/words.ts`. The account menu is Clerk's `<UserButton />` at the bottom of the sidebar.
 - **Plans.** Clerk Billing owns them. The plans are `free` and `pro`, and the Pro features are `four_variations`, `hd_download` and `full_history`. `lib/entitlements.ts` is the only code that knows plan keys, and it turns `has()` into numbers from `lib/plans.ts`. Everything else asks for entitlements.
 - **Data.** Postgres through Prisma 8, and not MongoDB, because the data is relational and credits need transactions, foreign keys and check constraints. The contract is `prisma/contract.prisma` and migrations are in `migrations/` (committed, and never edited once applied). There is one client, in `prisma/db.ts`. Queries live in `lib/data/`, and every function takes `userId`. The agreed model is `docs/data-model.md`. Change it only with the user, and with a migration.
 - **Studio data.** The studio reads and writes only through `lib/data/chats.ts`, and components import only types from `lib/data/types.ts`, so storage can change without touching them.
 - **Images.** Cloudinary makes and stores every pixel. All calls are in `lib/cloudinary/`, and jobs only call its start, check and find. There is no fake image provider.
-- **Sample ads.** Until real ads exist, `lib/data/sample/` plays ad states on a timer. It is not a provider and proves nothing about the real flow. Delete it with the swap.
+- **Sample ads.** Until real ads exist, `lib/data/sample/` plays ad states on a timer. It is not a provider and proves nothing about the real flow. Every user gets their own copy, and production answers "not found", because samples would look real there. Delete it with the swap.
 - **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
 - **Actions.** `lib/actions/` maps each pill to its provider call and credit cost.
 - **UI.** Primitives are in `components/ui/` and tokens are in `app/globals.css` (`@theme`). No raw colors, fonts or radii anywhere else. Development only pages are named `page.dev.tsx`, because production then never builds them. `/design-system` shows every component and state.
@@ -95,7 +95,7 @@ Correctness rests on these. Never break one without asking. Every plan says whic
 ## Rules
 
 - Secrets live in `.env` (ignored by git) and are named in `.env.example`. Only `NEXT_PUBLIC_` values reach the browser.
-- Every server action and route handler starts with `requireUserId()`, then validates input, then scopes by `userId`. Server actions are public endpoints.
+- Every server action starts with `requireUserId()` and every route handler with `requireApiUserId()`, then validates input, then scopes by `userId`. Server actions are public endpoints.
 - Prompts can be up to 500 characters. Uploads can be JPG, PNG or WebP up to 10 MB.
 - Raw SQL goes only through the `db.raw.sql` builder, and never from strings you join yourself.
 - Ask before adding a dependency or service, changing a schema that holds data, deleting data, resetting the database or deploying.
@@ -122,7 +122,7 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 - **Prisma errors.** There are no P2002 style codes. A unique violation has `error.sqlState` 23505. Foreign key (23503) and check (23514) are Postgres's own codes, so confirm they arrive the same way.
 - **Seed and Studio.** Prisma 8 has no seed command and no Studio. Seed with a plain script that imports `db`, and browse data with Prisma 7's Studio from outside the project.
 - **Prisma Postgres URLs.** Use `postgres://…`. The `prisma+postgres://accelerate…` URLs are retired on 1 Dec 2026. A database from `npx create-db` is deleted after 24 hours unless you claim it.
-- **Cache Components and the clock.** Call `connection()` (from `next/server`) before `new Date()` or `randomUUID()` in a server render, inside a Suspense boundary.
+- **Cache Components and the clock.** Call `connection()` (from `next/server`) before `new Date()` or `randomUUID()` in a server render, inside a Suspense boundary. Reading the session with `auth()` is not enough.
 - **Image Generation.** It uses `image_to_image`, `"async": true`, one image per request, takes 20 to 40 s, and refers to the photo by its `asset_id`. It ignores the preset's `type`, so results land as public `upload` and the job renames them to `authenticated`. A repeat start to the same public id bills again. A key without upload permission returns a temporary image, which counts as a failure. A 403 "no active subscription" means the add on was never activated.
 - **Double billing.** An eager AI edit must match the delivered URL exactly, and saving results as new assets avoids this. `f_auto` and widths run the AI again on AI URLs.
 - **Silent failures.** A failed AI transformation that runs on request only shows in `X-Cld-Error`. Give up after 90 s and refund.
@@ -130,7 +130,10 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 - **Uploads.** Server Actions reject bodies over 1 MB. The browser posts to Cloudinary with params the server chose and signed (never sign params the browser chose), and the server confirms the file with the Admin API before any row is saved. Strict transformations block the unsigned URLs that `CldImage` makes.
 - **Cloudinary SDK timeout.** Its `timeout` option never aborts, so wrap calls in our own timeout.
 - **Clerk Billing.** Dev uses Clerk's test gateway (card 4242 4242 4242 4242). Production needs your own Stripe, and only USD works.
-- **Clerk theming.** Variables on `ClerkProvider` point at tokens (`var(--color-ink)`). Put `elements` classes on each component, because on the provider they leak into the profile modal. Clerk caps inputs at 36 px, so add `max-h-none`. The Clerk CLI writes keys to `.env.local`, so move them to `.env`.
+- **Clerk theming.** Variables on `ClerkProvider` point at tokens (`var(--color-ink)`). Put `elements` classes on each component, because on the provider they leak into the profile modal. Our classes win only because `cssLayerName` puts Clerk's styles in a layer below them. Clerk caps inputs at 36 px, so add `max-h-none`. The Clerk CLI writes keys to `.env.local`, so move them to `.env`.
+- **Clerk in a dialog.** Its menus open at the end of the page, where an open `<dialog>` blocks clicks. Inside one, wrap them in `UNSAFE_PortalProvider`, as `account-menu.tsx` does.
+- **Clerk organizations.** Keep `force_organization_selection` off in every instance, or new users count as signed out until they make an organization.
+- **Testing Clerk.** Scripted sign ups need a token from `@clerk/testing`. Addresses with `+clerk_test` get no email, and their code is 424242. To prove a check, switch the proxy's redirect off for one run, because it hides missing ones.
 - **Layout data after an action.** Call `refresh()` (from `next/cache`) before `redirect()`, or the header's usage pill keeps its old number.
 - **Stale dev CSS.** Turbopack's dev cache can serve an old `globals.css`. Delete `.next/dev` and restart `npm run dev`.
 - **Class order.** A class passed to a component can lose to the component's own, because the stylesheet order decides. Add a variant or size prop.
