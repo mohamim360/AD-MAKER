@@ -28,50 +28,34 @@ function invalid(error: z.ZodError): ActionResult {
   return { error: error.issues[0]?.message ?? "Something is missing." };
 }
 
+/*
+ * The next four make ads. They need uploads and real image generation, so until those
+ * exist they check the request, save nothing and charge nothing.
+ */
+const notConnected: ActionResult = { error: "Making new ads isn’t connected yet." };
+
 export async function startChat(input: StartChatInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  await requireUserId();
   const parsed = startChatSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
-  const { maxVariations } = await chats.getAccount(userId);
-  if (parsed.data.variations > maxVariations) {
-    return { error: `Your plan makes up to ${maxVariations} variations.` };
-  }
-  const chatId = await chats.startChat(userId, parsed.data);
-  refresh();
-  redirect(`/studio/${chatId}`);
+  return parsed.success ? notConnected : invalid(parsed.error);
 }
 
 export async function generateAds(input: GenerateAdsInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  await requireUserId();
   const parsed = generateAdsSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
-  if (!(await chats.generateAds(userId, parsed.data))) {
-    return { error: "This chat is gone. Start a new one." };
-  }
-  refresh();
-  return ok;
+  return parsed.success ? notConnected : invalid(parsed.error);
 }
 
 export async function editAd(input: EditAdInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  await requireUserId();
   const parsed = editAdSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
-  if (!(await chats.editAd(userId, parsed.data))) {
-    return { error: "Pick a finished ad to edit." };
-  }
-  refresh();
-  return ok;
+  return parsed.success ? notConnected : invalid(parsed.error);
 }
 
 export async function retryAd(input: RetryAdInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  await requireUserId();
   const parsed = retryAdSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
-  if (!(await chats.retryAd(userId, parsed.data))) {
-    return { error: "This ad can’t be tried again." };
-  }
-  refresh();
-  return ok;
+  return parsed.success ? notConnected : invalid(parsed.error);
 }
 
 /** Only remembers the choice, so the page is not rendered again. */

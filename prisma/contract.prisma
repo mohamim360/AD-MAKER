@@ -1,0 +1,179 @@
+// use prisma-8
+
+// The agreed model is docs/data-model.md. Change it only with the user, and with a migration.
+
+capabilities {
+  +postgres16
+  +postgresDriver
+}
+
+enum AssetKind {
+  @@type("pg/text@1")
+  Upload    = "upload"
+  Generated = "generated"
+}
+
+enum GenerationAction {
+  @@type("pg/text@1")
+  Generate   = "generate"
+  Edit       = "edit"
+  Background = "background"
+  Remove     = "remove"
+  Fill       = "fill"
+  Upscale    = "upscale"
+}
+
+enum GenerationStatus {
+  @@type("pg/text@1")
+  Queued    = "queued"
+  Running   = "running"
+  Succeeded = "succeeded"
+  Failed    = "failed"
+}
+
+enum FailureReason {
+  @@type("pg/text@1")
+  Refused      = "refused"
+  Timeout      = "timeout"
+  ServiceError = "service_error"
+  ChatDeleted  = "chat_deleted"
+}
+
+/// A person, known only by their Clerk id.
+model User {
+  id        String    @id
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  chats       Chat[]
+  messages    Message[]
+  assets      Asset[]
+  generations Generation[]
+  usage       Usage[]
+}
+
+/// One conversation about one product.
+model Chat {
+  id              Uuid      @id @onCreate(uuid())
+  userId          String
+  title           String
+  variations      Int
+  selectedAssetId Uuid?
+  createdAt       DateTime  @default(now())
+  lastMessageAt   DateTime  @default(now())
+  deletedAt       DateTime?
+
+  user          User         @relation(fields: [userId], references: [id], index: false)
+  selectedAsset Asset?       @relation("OpenAd", fields: [selectedAssetId, id], references: [id, chatId], index: false)
+  messages      Message[]
+  assets        Asset[]      @relation("ChatAssets")
+  generations   Generation[]
+
+  @@unique([id, userId])
+  @@index([userId, sort(lastMessageAt, Desc)], where: sql`"deletedAt" IS NULL`, name: "chat_sidebar")
+  @@index([deletedAt], where: sql`"deletedAt" IS NOT NULL`, name: "chat_deleted")
+  @@check(expression: sql`"variations" IN (2, 3, 4)`, name: "chat_variations")
+}
+
+/// One thing the user sent.
+model Message {
+  id           Uuid     @id @onCreate(uuid())
+  chatId       Uuid
+  userId       String
+  prompt       String
+  photoAssetId Uuid?
+  requestId    Uuid
+  createdAt    DateTime @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], index: false)
+  chat        Chat         @relation(fields: [chatId, userId], references: [id, userId], index: false)
+  photo       Asset?       @relation("Photo", fields: [photoAssetId, chatId], references: [id, chatId], index: false)
+  generations Generation[]
+
+  @@unique([id, chatId])
+  @@unique([userId, requestId])
+  @@index([chatId, createdAt], name: "message_chat")
+}
+
+/// One picture, either a product photo or a finished ad.
+model Asset {
+  id           Uuid      @id @onCreate(uuid())
+  userId       String
+  chatId       Uuid
+  kind         AssetKind
+  parentId     Uuid?
+  generationId Uuid?     @unique
+  publicId     String    @unique
+  cloudinaryId String
+  fingerprint  String?
+  width        Int
+  height       Int
+  format       String
+  headline     String?
+  createdAt    DateTime  @default(now())
+
+  user       User         @relation(fields: [userId], references: [id], index: false)
+  chat       Chat         @relation("ChatAssets", fields: [chatId, userId], references: [id, userId], index: false)
+  parent     Asset?       @relation("Versions", fields: [parentId, chatId], references: [id, chatId], index: false)
+  generation Generation?  @relation("Result", fields: [generationId], references: [id])
+  versions   Asset[]      @relation("Versions")
+  messages   Message[]    @relation("Photo")
+  openIn     Chat[]       @relation("OpenAd")
+  sourceOf   Generation[] @relation("Source")
+
+  @@unique([id, chatId])
+  @@index([chatId, createdAt], name: "asset_chat")
+  @@check(expression: sql`("kind" = 'upload' AND "fingerprint" IS NOT NULL AND "parentId" IS NULL AND "generationId" IS NULL AND "headline" IS NULL) OR ("kind" = 'generated' AND "fingerprint" IS NULL AND "parentId" IS NOT NULL AND "generationId" IS NOT NULL)`, name: "asset_kind_fields")
+}
+
+/// One attempt to make one picture, and what it cost.
+model Generation {
+  id             Uuid             @id @onCreate(uuid())
+  userId         String
+  chatId         Uuid?
+  messageId      Uuid?
+  sourceAssetId  Uuid?
+  action         GenerationAction
+  position       Int?
+  status         GenerationStatus
+  failureReason  FailureReason?
+  cost           Int
+  chargedMonth   Date
+  idempotencyKey String
+  providerTaskId String?
+  model          String?
+  createdAt      DateTime         @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+
+  user    User     @relation(fields: [userId], references: [id], index: false)
+  chat    Chat?    @relation(fields: [chatId, userId], references: [id, userId], index: false)
+  message Message? @relation(fields: [messageId, chatId], references: [id, chatId], index: false)
+  source  Asset?   @relation("Source", fields: [sourceAssetId, chatId], references: [id, chatId], index: false)
+  result  Asset?   @relation("Result")
+
+  @@unique([userId, idempotencyKey])
+  @@index([messageId, position], where: sql`"position" IS NOT NULL AND "status" <> 'failed'`, unique: true, name: "generation_one_per_place")
+  @@index([sourceAssetId, action], where: sql`"action" IN ('fill', 'upscale') AND "status" <> 'failed'`, unique: true, name: "generation_one_per_form")
+  @@index([status, createdAt], where: sql`"status" IN ('queued', 'running')`, name: "generation_unfinished")
+  @@index([chatId], name: "generation_chat")
+  @@index([userId, chargedMonth], name: "generation_month")
+  @@check(expression: sql`("action" IN ('fill', 'upscale')) = ("position" IS NULL)`, name: "generation_position")
+  @@check(expression: sql`"failureReason" IS NULL OR "status" = 'failed'`, name: "generation_failure_reason")
+  @@check(expression: sql`"status" NOT IN ('running', 'succeeded') OR "model" IS NOT NULL`, name: "generation_model")
+  @@check(expression: sql`("chatId" IS NULL) = ("messageId" IS NULL) AND ("chatId" IS NULL) = ("sourceAssetId" IS NULL)`, name: "generation_links_together")
+  @@check(expression: sql`"chatId" IS NOT NULL OR "status" IN ('succeeded', 'failed')`, name: "generation_receipt_finished")
+}
+
+/// The credits one user spent in one month.
+model Usage {
+  userId String
+  month  Date
+  used   Int
+
+  user User @relation(fields: [userId], references: [id], index: false)
+
+  @@id([userId, month])
+  @@check(expression: sql`EXTRACT(DAY FROM "month") = 1`, name: "usage_first_day")
+  @@check(expression: sql`"used" >= 0`, name: "usage_not_negative")
+}

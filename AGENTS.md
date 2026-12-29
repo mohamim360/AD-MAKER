@@ -35,7 +35,7 @@ npx prisma migration plan --name <what>   # plan a migration from the contract, 
 npx prisma db migrate                  # apply the committed migrations
 npx prisma migration status            # check what is applied
 npx prisma@prev studio --url "$DATABASE_URL"   # browse the data, from a folder outside the project (Prisma 8 has no Studio)
-npx tsx prisma/seed.ts                 # dev sample chats (added with the database)
+npx tsx prisma/seed.ts <Clerk user id>   # add the sample chats to one development account
 npm run check:uploads                  # prove Cloudinary refuses unsigned access and access from another user (added with uploads)
 npm run setup:cloudinary               # create or fix the results upload preset (added with the first real ads)
 npm run check:provider                 # one real generation through the provider, and it asks first (added with the first real ads)
@@ -51,7 +51,7 @@ Never assume a version. Read `package.json` and `npm ls`, then the docs for thos
 - **Next.js.** Use the bundled docs in `node_modules/next/dist/docs/`. Next.js 16 uses `proxy.ts`, not `middleware.ts`.
 - **Clerk.** Use the Clerk skills (`clerk`, `clerk-setup`, `clerk-nextjs-patterns`, `clerk-billing`) and the Clerk MCP.
 - **Cloudinary.** Use the Cloudinary plugin's MCP servers and skills (`cloudinary-docs`, `cloudinary-transformations`, `cloudinary-upload`, `cloudinary-next`). For Image Generation read the API reference at https://cloudinary.com/documentation/image_generation_api_reference
-- **Prisma and Postgres.** Prisma ORM 8, which is a release candidate. Pin one exact version, because Prisma promises no compatibility between release candidates. Never write version 7 code from memory (`PrismaClient`, `schema.prisma`, `prisma migrate`). Use the Prisma 8 docs, the `prisma-orm-setup` skill, the Prisma MCP, and the PostgreSQL docs for constraints, transactions and locking.
+- **Prisma and Postgres.** Prisma ORM 8, released and pinned to one exact version (8.0.1), with every `@prisma/orm-*` package on the same one. Never write version 7 code from memory (`PrismaClient`, `schema.prisma`, `prisma migrate`). Use the Prisma 8 docs, the `prisma-8` skill, the Prisma MCP, and the PostgreSQL docs for constraints, transactions and locking.
 - **Browser.** Use the Playwright MCP for screenshots.
 - When a skill and the installed package disagree, trust the package source.
 
@@ -65,7 +65,7 @@ Each kind of data has one source of truth. Ask before moving a responsibility.
 - **Data.** Postgres through Prisma 8, and not MongoDB, because the data is relational and credits need transactions, foreign keys and check constraints. The contract is `prisma/contract.prisma` and migrations are in `migrations/` (committed, and never edited once applied). There is one client, in `prisma/db.ts`. Queries live in `lib/data/`, and every function takes `userId`. The agreed model is `docs/data-model.md`. Change it only with the user, and with a migration.
 - **Studio data.** The studio reads and writes only through `lib/data/chats.ts`, and components import only types from `lib/data/types.ts`, so storage can change without touching them.
 - **Images.** Cloudinary makes and stores every pixel. All calls are in `lib/cloudinary/`, and jobs only call its start, check and find. There is no fake image provider.
-- **Sample ads.** Until real ads exist, `lib/data/sample/` plays ad states on a timer. It is not a provider and proves nothing about the real flow. Every user gets their own copy, and production answers "not found", because samples would look real there. Delete it with the swap.
+- **Sample ads.** `prisma/seed.ts` adds five sample chats to one development account, and `lib/data/images.ts` turns their picture ids into addresses until uploads exist. Sending is paused until real ads exist, so New chat, Generate, edit and Try again save nothing.
 - **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
 - **Actions.** `lib/actions/` maps each pill to its provider call and credit cost.
 - **UI.** Primitives are in `components/ui/` and tokens are in `app/globals.css` (`@theme`). No raw colors, fonts or radii anywhere else. Development only pages are named `page.dev.tsx`, because production then never builds them. `/design-system` shows every component and state.
@@ -94,7 +94,7 @@ Correctness rests on these. Never break one without asking. Every plan says whic
 
 ## Rules
 
-- Secrets live in `.env` (ignored by git) and are named in `.env.example`. Only `NEXT_PUBLIC_` values reach the browser.
+- Secrets live in `.env` (ignored by git) and are named in `.env.example`. Never print a connection string, even masked. Only `NEXT_PUBLIC_` values reach the browser.
 - Every server action starts with `requireUserId()` and every route handler with `requireApiUserId()`, then validates input, then scopes by `userId`. Server actions are public endpoints.
 - Prompts can be up to 500 characters. Uploads can be JPG, PNG or WebP up to 10 MB.
 - Raw SQL goes only through the `db.raw.sql` builder, and never from strings you join yourself.
@@ -116,12 +116,12 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 
 - **Prisma 8.** The contract file must start with `// use prisma-8`, or `contract emit` skips it silently. Run `npx prisma contract emit` after every change. There is no `PrismaClient` and no driver adapter, and queries go through `db.orm`. The config file is `prisma.config.ts`, and it starts with `import "dotenv/config"`.
 - **Prisma in dev.** Keep one client on `globalThis`, or hot reload opens new connections.
-- **Migrations.** `migrate dev`, `migrate deploy`, `migrate reset` and `db push` do not exist in Prisma 8. Plan with `migration plan`, apply with `db migrate`, and trust `npx prisma migration status` for what is applied. `db update` changes the database straight from the contract without a migration file, so never use it.
-- **Check constraints and partial indexes.** Write them in the contract (`@@check`, and `where` on `@@index`), then read the planned migration SQL to confirm they are there.
-- **No increment.** Prisma 8 has no `{ increment: n }`, so the conditional charge (`used + cost <= limit`) is one raw SQL statement through `db.raw.sql`, inside the transaction.
-- **Prisma errors.** There are no P2002 style codes. A unique violation has `error.sqlState` 23505. Foreign key (23503) and check (23514) are Postgres's own codes, so confirm they arrive the same way.
+- **Migrations.** `migrate dev`, `migrate deploy`, `migrate reset` and `db push` do not exist in Prisma 8. Plan with `migration plan`, apply with `db migrate`, and trust `npx prisma migration status` for what is applied. `db update` changes the database straight from the contract without a migration file, so never use it. Never put a time limit on `db migrate`, because the hosted database is 0.29 s away and the first migration took 135 s.
+- **Check constraints and partial indexes.** Write them in the contract (`@@check`, and `where` on `@@index`), then read the planned migration SQL to confirm they are there. Prisma indexes every foreign key by default, so relations say `index: false` and only the indexes in `docs/data-model.md` exist.
+- **Adding to a number.** Use `updateAndCount((row, { fns }) => ({ used: fns.add(row.used, cost) }))` with the limit in its `where`. It is one conditional statement, so the charge needs no raw SQL. There is no `fns.sub`, so add a negative number.
+- **Prisma errors.** There are no P2002 style codes. Read `error.sqlState`, which is 23505 for a unique violation, 23503 for a foreign key and 23514 for a check.
 - **Seed and Studio.** Prisma 8 has no seed command and no Studio. Seed with a plain script that imports `db`, and browse data with Prisma 7's Studio from outside the project.
-- **Prisma Postgres URLs.** Use `postgres://…`. The `prisma+postgres://accelerate…` URLs are retired on 1 Dec 2026. A database from `npx create-db` is deleted after 24 hours unless you claim it.
+- **Prisma Postgres URLs.** Use `postgres://…`. The `prisma+postgres://accelerate…` URLs are retired on 1 Dec 2026. A database from `npx create-db` is deleted after 72 hours unless you claim it.
 - **Cache Components and the clock.** Call `connection()` (from `next/server`) before `new Date()` or `randomUUID()` in a server render, inside a Suspense boundary. Reading the session with `auth()` is not enough.
 - **Image Generation.** It uses `image_to_image`, `"async": true`, one image per request, takes 20 to 40 s, and refers to the photo by its `asset_id`. It ignores the preset's `type`, so results land as public `upload` and the job renames them to `authenticated`. A repeat start to the same public id bills again. A key without upload permission returns a temporary image, which counts as a failure. A 403 "no active subscription" means the add on was never activated.
 - **Double billing.** An eager AI edit must match the delivered URL exactly, and saving results as new assets avoids this. `f_auto` and widths run the AI again on AI URLs.
