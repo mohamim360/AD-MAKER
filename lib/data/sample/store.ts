@@ -16,7 +16,7 @@ import { sampleUserId, seedChats } from "./seed";
  * and ends as a sample photo, so nothing here says how the real flow behaves.
  */
 
-const WAIT_MS = 2_000;
+const WAIT_MS = 3_000;
 const FIRST_AD_MS = 4_000;
 const NEXT_AD_MS = 1_300;
 

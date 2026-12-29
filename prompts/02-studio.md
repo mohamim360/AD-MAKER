@@ -111,7 +111,7 @@ Every format has its own address, because the real ones are separate signed URLs
 | Skincare Product | Oct 24 | three waiting |
 | Coffee Brand | Oct 22 | text only, no ads yet |
 
-The middle three stay as they are, so each state can always be looked at. New ads wait 2 s, then generate for 4 to 8 s, and end as sample perfume photos whatever the product is. A prompt with the word "fail" makes its first ad fail.
+The middle three stay as they are, so each state can always be looked at. New ads wait 3 s, then generate for 4 to 8 s, and end as sample perfume photos whatever the product is. A prompt with the word "fail" makes its first ad fail.
 
 ### New and changed components (`components/ui/`)
 
@@ -182,12 +182,12 @@ Commits go on a new branch, `studio`, and are not pushed.
 
 - [x] 1. Add zod. Write `lib/data/types.ts`, `lib/studio/schemas.ts`, `lib/auth.ts`, the sample store, seed and photos, and `lib/data/chats.ts`. (check: types pass, no cream edges on the crops)
 - [x] 2. Add the actions and the message route. (check: the route answers 200 for own, 404 for unknown and for another user's message)
-- [ ] 3. Build the new components and extend `Button`, `IconButton` and `Frame`. Show every state on `/design-system`. (check: every row of the table is on the page)
-- [ ] 4. Build the studio layout, header and sidebar with New chat, active row and delete. (check: moving between chats keeps the sidebar)
+- [x] 3. Build the new components and extend `Button`, `IconButton` and `Frame`. Show every state on `/design-system`. (check: every row of the table is on the page)
+- [x] 4. Build the studio layout, header and sidebar with New chat, active row and delete. (check: moving between chats keeps the sidebar)
 - [ ] 5. Build the conversation, prompt box and polling. (check: a new set goes waiting, generating, done without a reload)
 - [ ] 6. Build the preview, Resize, Download and Try again. (check: the downloaded file has the chosen shape)
 - [ ] 7. Build the empty state with upload. (check: photo and prompt start a chat that shows that photo)
-- [ ] 8. Compare with the image at 1448 and 1440 px, then fix and repeat. (check: only listed differences remain)
+- [x] 8. Compare with the image at 1448 and 1440 px, then fix and repeat. (check: only listed differences remain)
 - [ ] 9. Build the phone layout. (check: no sideways scroll at 390 px)
 - [ ] 10. Run the whole Verification section. (check: all pass)
 

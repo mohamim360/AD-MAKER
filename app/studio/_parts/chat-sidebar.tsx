@@ -1,0 +1,99 @@
+"use client";
+
+import { Menu as MenuIcon, Plus } from "lucide-react";
+import { useParams } from "next/navigation";
+import { useState } from "react";
+import { Barcode } from "@/components/ui/barcode";
+import { Button } from "@/components/ui/button";
+import { ChatRow } from "@/components/ui/chat-row";
+import { Divider } from "@/components/ui/divider";
+import { Drawer } from "@/components/ui/drawer";
+import { IconButton } from "@/components/ui/icon-button";
+import type { ChatSummary } from "@/lib/data/types";
+import { ChatMenu } from "./chat-menu";
+import { LocalTime } from "./local-time";
+import { StudioPanel } from "./studio-panel";
+
+type ChatListProps = {
+  chats: ChatSummary[];
+  openChatId: string | null;
+  onNavigate?: () => void;
+};
+
+function ChatList({ chats, openChatId, onNavigate }: ChatListProps) {
+  return (
+    <>
+      <Button
+        variant="mint"
+        size="lg"
+        icon={Plus}
+        href="/studio"
+        onClick={onNavigate}
+        className="shrink-0 lg:mx-2.5"
+      >
+        New chat
+      </Button>
+      <h2 className="mt-7 px-2 font-display text-tab font-normal text-muted uppercase">
+        Recent
+      </h2>
+      <Divider className="mt-5.5 mb-3" />
+      {chats.length === 0 ? (
+        <p className="px-2 text-body text-muted">No chats yet. Your first ad starts one.</p>
+      ) : (
+        <ul className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+          {chats.map((chat) => {
+            const active = chat.id === openChatId;
+            return (
+              <li key={chat.id}>
+                <ChatRow
+                  href={`/studio/${chat.id}`}
+                  title={chat.title}
+                  date={<LocalTime iso={chat.updatedAt} show="recent" />}
+                  photoUrl={chat.thumbnailUrl}
+                  active={active}
+                  onClick={onNavigate}
+                  menu={
+                    <ChatMenu chatId={chat.id} title={chat.title} openChatId={openChatId} />
+                  }
+                />
+                {active ? <div className="h-2.75" /> : <Divider className="my-1.25" />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** A panel on desktop. On phones, a bar with a button that opens the same list. */
+export function ChatSidebar({ chats }: { chats: ChatSummary[] }) {
+  const { chatId } = useParams<{ chatId?: string }>();
+  const [open, setOpen] = useState(false);
+  const openChatId = chatId ?? null;
+  const title = chats.find((chat) => chat.id === openChatId)?.title;
+
+  return (
+    <>
+      <div className="sticky top-0 z-20 -mx-4 flex h-15.5 items-center gap-2 bg-cream px-4 lg:hidden">
+        <IconButton icon={MenuIcon} label="Open chats" onClick={() => setOpen(true)} />
+        <p className="min-w-0 flex-1 truncate px-1 text-body font-medium">
+          {title ?? "New chat"}
+        </p>
+        <Drawer open={open} onClose={() => setOpen(false)} title="Chats">
+          <ChatList
+            chats={chats}
+            openChatId={openChatId}
+            onNavigate={() => setOpen(false)}
+          />
+        </Drawer>
+      </div>
+      <StudioPanel label="Chats" className="max-lg:hidden">
+        <div className="flex min-h-0 flex-1 flex-col pt-10.5">
+          <ChatList chats={chats} openChatId={openChatId} />
+        </div>
+        <Barcode className="mt-4 mb-5 ml-7 h-4.5! w-32! shrink-0" />
+      </StudioPanel>
+    </>
+  );
+}
