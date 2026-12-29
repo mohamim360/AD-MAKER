@@ -1,6 +1,6 @@
 # 02 · Studio
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -184,12 +184,12 @@ Commits go on a new branch, `studio`, and are not pushed.
 - [x] 2. Add the actions and the message route. (check: the route answers 200 for own, 404 for unknown and for another user's message)
 - [x] 3. Build the new components and extend `Button`, `IconButton` and `Frame`. Show every state on `/design-system`. (check: every row of the table is on the page)
 - [x] 4. Build the studio layout, header and sidebar with New chat, active row and delete. (check: moving between chats keeps the sidebar)
-- [ ] 5. Build the conversation, prompt box and polling. (check: a new set goes waiting, generating, done without a reload)
-- [ ] 6. Build the preview, Resize, Download and Try again. (check: the downloaded file has the chosen shape)
-- [ ] 7. Build the empty state with upload. (check: photo and prompt start a chat that shows that photo)
+- [x] 5. Build the conversation, prompt box and polling. (check: a new set goes waiting, generating, done without a reload)
+- [x] 6. Build the preview, Resize, Download and Try again. (check: the downloaded file has the chosen shape)
+- [x] 7. Build the empty state with upload. (check: photo and prompt start a chat that shows that photo)
 - [x] 8. Compare with the image at 1448 and 1440 px, then fix and repeat. (check: only listed differences remain)
-- [ ] 9. Build the phone layout. (check: no sideways scroll at 390 px)
-- [ ] 10. Run the whole Verification section. (check: all pass)
+- [x] 9. Build the phone layout. (check: no sideways scroll at 390 px)
+- [x] 10. Run the whole Verification section. (check: all pass)
 
 ## Files
 
@@ -227,8 +227,23 @@ Commits go on a new branch, `studio`, and are not pushed.
 
 ## Result
 
-Filled at close-out.
+Shipped: `/studio` (empty state) and `/studio/<chatId>` (the design), seven new design system components with every state on `/design-system`, and a sample data layer behind `lib/data/chats.ts`. It works at 1440 and 390 px. Lint, types and build pass.
+
+Different from the plan:
+
+- New ads wait 3 s and not 2 s, because a slow dev server could answer after the wait was over, and Waiting was never seen.
+- Three small files were added: `lib/studio/limits.ts`, `lib/studio/ads.ts` and `lib/data/sample/photos.ts`. The design system page got `state-grid.tsx` and `studio-states.tsx`.
+- `ImageTile` gained a `radius`, because a radius class passed in from outside can lose to the component's own.
+- The prompt box reacted to taps on only 24 px of its height. It now uses the full height.
+- The timed browser checks ran on a production build with the production guard lifted for that build only, because this computer runs out of memory with a dev server and a browser together. The guard was put back, and the final build was checked with it on.
+- The work landed in six commits and not one per step.
+
+Accepted differences from the image: buttons are pills. The preview is 4:5 and not 3:4, so it is about 43 px shorter, and everything below it sits higher. The logo mark has one color. Kode Mono is wider and lighter than the drawn letters. The chat row shows 10:25, the time of its last message, where the image shows 10:24.
+
+Known limits: the second and third perfume photos are blurry when large. Missing chats show the "not found" page with status 200. The Pricing tab logs a 404 until its page exists.
+
+One prompt that would have done it: "Build /studio from this image with our design system, adding the missing components to it. The arrow edits the selected ad and Generate makes a new set. Phones get Chat and Preview tabs. Keep sample data behind lib/data/chats.ts, play the ad states on a timer there, and answer not found in production."
 
 ## What we learned
 
-Filled at close-out.
+Depend on an interface, and the storage behind it can wait. Components know only the shape of a chat, and pages know only ten functions, so a completely different data layer dropped in and nothing on screen had to change. The proof is doing the swap once before you need it. The other lesson is that a status worked out from the clock on each read needs no background work, and the screen only has to keep asking.
