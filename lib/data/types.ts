@@ -1,0 +1,48 @@
+/** The shapes the studio is built on. Components import data types only from here. */
+
+export type AdStatus = "queued" | "running" | "succeeded" | "failed";
+
+export type AdFormat = "square" | "portrait" | "wide";
+
+export type AdImage = { src: string; downloadUrl: string };
+
+export type Ad = {
+  id: string;
+  status: AdStatus;
+  /** One address per format. Null until the ad has succeeded. */
+  images: Record<AdFormat, AdImage> | null;
+};
+
+export type Message = {
+  id: string;
+  author: "user" | "assistant";
+  text: string;
+  photoUrl: string | null;
+  /** ISO date. */
+  createdAt: string;
+  ads: Ad[];
+};
+
+export type ChatSummary = {
+  id: string;
+  title: string;
+  thumbnailUrl: string | null;
+  /** ISO date. */
+  updatedAt: string;
+};
+
+export type Chat = {
+  id: string;
+  title: string;
+  /** How many ads Generate makes in this chat. */
+  variations: number;
+  selectedAdId: string | null;
+  messages: Message[];
+};
+
+export type Account = {
+  name: string;
+  photoUrl: string | null;
+  credits: number;
+  maxVariations: number;
+};
