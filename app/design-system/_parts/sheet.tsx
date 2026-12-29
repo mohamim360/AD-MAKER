@@ -37,7 +37,8 @@ import perfume from "../_photos/perfume.png";
 import portrait from "../_photos/portrait.png";
 import silk from "../_photos/silk.png";
 
-export const sampleUser = { name: "Ada Muse", photo: avatar, credits: 240 };
+export const sampleUser = { name: "Ada Muse", photo: avatar };
+export const sampleCredits = 240;
 export const sampleHrefs = { studio: "#studio", pricing: "#pricing" };
 
 const heroLinks = [
@@ -349,7 +350,7 @@ function Spacing() {
 export function Sheet() {
   return (
     <div>
-      <Header active="pricing" hrefs={sampleHrefs} user={sampleUser} />
+      <Header active="pricing" hrefs={sampleHrefs} credits={sampleCredits} />
       <Hero />
       <div className="mt-6 grid gap-5.25 lg:grid-cols-[575fr_796fr]">
         <ColorPalette />

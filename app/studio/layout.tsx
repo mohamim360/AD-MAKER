@@ -12,14 +12,8 @@ const hrefs = { studio: "/studio", pricing: "/pricing" };
 
 async function AccountHeader() {
   const userId = await requireUserId();
-  const { name, photoUrl, credits } = await getAccount(userId);
-  return (
-    <Header
-      active="studio"
-      hrefs={hrefs}
-      user={{ name, photo: photoUrl ?? undefined, credits }}
-    />
-  );
+  const { credits } = await getAccount(userId);
+  return <Header active="studio" hrefs={hrefs} credits={credits} />;
 }
 
 async function Chats() {

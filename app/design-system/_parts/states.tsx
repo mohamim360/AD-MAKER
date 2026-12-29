@@ -29,7 +29,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Pill } from "@/components/ui/pill";
 import { Swatch } from "@/components/ui/swatch";
 import perfume from "../_photos/perfume.png";
-import { sampleHrefs, sampleUser } from "./sheet";
+import { sampleCredits, sampleHrefs, sampleUser } from "./sheet";
 import { FieldRow, pinned, Row, State } from "./state-grid";
 import { StudioStates } from "./studio-states";
 
@@ -439,14 +439,10 @@ function SurfaceStates() {
       <Panel title="Header">
         <div className="mt-5 grid gap-5">
           <State label="Signed in, studio active">
-            <Header active="studio" hrefs={sampleHrefs} user={sampleUser} />
+            <Header active="studio" hrefs={sampleHrefs} credits={sampleCredits} />
           </State>
-          <State label="Signed in, pricing active, no photo">
-            <Header
-              active="pricing"
-              hrefs={sampleHrefs}
-              user={{ name: sampleUser.name, credits: 0 }}
-            />
+          <State label="Signed in, pricing active, no credits left">
+            <Header active="pricing" hrefs={sampleHrefs} credits={0} />
           </State>
           <State label="Signed out">
             <Header hrefs={sampleHrefs} />

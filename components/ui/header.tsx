@@ -1,6 +1,4 @@
-import { Bell, Box, ChevronDown, Tag, Zap } from "lucide-react";
-import type { ComponentProps } from "react";
-import { Avatar } from "./avatar";
+import { Bell, Box, Tag, Zap } from "lucide-react";
 import { cx } from "./cx";
 import { IconButton } from "./icon-button";
 import { Logo } from "./logo";
@@ -16,11 +14,11 @@ type HeaderProps = {
   active?: (typeof tabs)[number]["id"];
   hrefs: Record<(typeof tabs)[number]["id"], string>;
   /** Leave out when signed out. */
-  user?: { name: string; photo?: ComponentProps<typeof Avatar>["src"]; credits: number };
+  credits?: number;
   className?: string;
 };
 
-export function Header({ active, hrefs, user, className }: HeaderProps) {
+export function Header({ active, hrefs, credits, className }: HeaderProps) {
   return (
     <header
       className={cx(
@@ -47,11 +45,11 @@ export function Header({ active, hrefs, user, className }: HeaderProps) {
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-1.5 lg:ml-0 lg:gap-3 xl:gap-7.5">
-        {user && (
+        {credits !== undefined && (
           <Pill variant="sage" size="lg">
             <Zap aria-hidden className="size-5 fill-brand text-brand" strokeWidth={1} />
             <span>
-              {user.credits}
+              {credits}
               <span className="max-lg:sr-only"> credits</span>
             </span>
           </Pill>
@@ -62,16 +60,6 @@ export function Header({ active, hrefs, user, className }: HeaderProps) {
           shape="round"
           className="max-lg:size-11"
         />
-        {user && (
-          <button
-            type="button"
-            aria-label={`Account menu for ${user.name}`}
-            className="focus-ring flex items-center gap-3.5 rounded-pill lg:pr-2"
-          >
-            <Avatar name={user.name} src={user.photo} className="max-lg:size-11" />
-            <ChevronDown aria-hidden className="size-6 max-lg:hidden" strokeWidth={1.75} />
-          </button>
-        )}
       </div>
     </header>
   );
