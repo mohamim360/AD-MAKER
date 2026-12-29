@@ -275,8 +275,8 @@ model Usage {
 Commits go on a new branch, `database`, made from `main`, and are not pushed.
 
 - [x] 1. Commit the user's setup: the data model, the Prisma config, the lock file and the skills. (check: no secret and no file from `public/samples` is staged)
-- [ ] 2. Add the packages, the contract, the full `prisma.config.ts` and `DATABASE_URL` in `.env.example`. Emit. (check: `contract emit` passes and a second run changes nothing)
-- [ ] 3. Plan the migration `init` and read its SQL against the document. (check: 37 steps, and the 40 rule checks pass on a throwaway server)
+- [x] 2. Add the packages, the contract, the full `prisma.config.ts` and `DATABASE_URL` in `.env.example`. Emit. (check: `contract emit` passes and a second run changes nothing)
+- [x] 3. Plan the migration `init` and read its SQL against the document. (check: 37 steps, and the 40 rule checks pass on a throwaway server)
 - [ ] 4. Apply it to the hosted database, once the user has replaced the connection string. (check: `migration status` and `db verify` are clean)
 - [ ] 5. Write `prisma/db.ts` and `prisma/seed.ts`, and seed the user's account. (check: a second run adds nothing, and usage equals the attempts' cost)
 - [ ] 6. Rewrite `lib/data/chats.ts`, pause sending, and delete `lib/data/sample/`. (check: types pass with no change in `components/`)
