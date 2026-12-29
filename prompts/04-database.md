@@ -1,6 +1,6 @@
 # 04 · Database
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -277,10 +277,10 @@ Commits go on a new branch, `database`, made from `main`, and are not pushed.
 - [x] 1. Commit the user's setup: the data model, the Prisma config, the lock file and the skills. (check: no secret and no file from `public/samples` is staged)
 - [x] 2. Add the packages, the contract, the full `prisma.config.ts` and `DATABASE_URL` in `.env.example`. Emit. (check: `contract emit` passes and a second run changes nothing)
 - [x] 3. Plan the migration `init` and read its SQL against the document. (check: 37 steps, and the 40 rule checks pass on a throwaway server)
-- [ ] 4. Apply it to the hosted database, once the user has replaced the connection string. (check: `migration status` and `db verify` are clean)
-- [ ] 5. Write `prisma/db.ts` and `prisma/seed.ts`, and seed the user's account. (check: a second run adds nothing, and usage equals the attempts' cost)
+- [x] 4. Apply it to the hosted database, once the user has replaced the connection string. (check: `migration status` and `db verify` are clean)
+- [x] 5. Write `prisma/db.ts` and `prisma/seed.ts`, and seed the user's account. (check: a second run adds nothing, and usage equals the attempts' cost)
 - [x] 6. Rewrite `lib/data/chats.ts`, pause sending, and delete `lib/data/sample/`. (check: types pass with no change in `components/`)
-- [ ] 7. Run the whole Verification section, delete the test user and close out. (check: all pass)
+- [x] 7. Run the whole Verification section, delete the test user and close out. (check: all pass)
 
 ## Files
 
@@ -317,4 +317,39 @@ Commits go on a new branch, `database`, made from `main`, and are not pushed.
 
 ## Result
 
+Built as planned, with no change to the data model, on the branch `database`, not pushed. No generations and no Cloudinary credits were spent.
+
+On the hosted database:
+
+- **Migration:** `init` applied, 37 steps. `migration status` says up to date and `db verify` says the tables match the contract.
+- **Seed:** the first run added the five chats to the user's account, and the second said they were already there.
+- **Credits:** `used` equals the cost of the attempts that didn't fail, 6 for October and 3 for December.
+- **Ownership, reads only:** a second account, Max, saw an empty studio, "not found" for the user's chat, and 404 for its message.
+
+On a throwaway PostgreSQL 16 server, because these checks write:
+
+- **Proof of the principle:** 40 of 40 rule checks passed on a database built from the committed migration.
+- **Proof of ownership:** Max's select and delete calls on the user's chats changed nothing, and the same calls on Max's own chats worked.
+- **Race:** two deletes of one chat at once gave its 3 credits back once.
+- **Sending:** all four actions answered "Making new ads isn't connected yet" and saved nothing.
+
+In the project: lint, types and build pass, nothing imports `lib/data/sample`, every query filters by `userId`, and `components/` didn't change. Screenshots of the studio and four sample chats at 1440 px, and two of the chats at 390 px, show no sideways scroll.
+
+Different from the plan:
+
+- The screenshots were compared with the design image, because none were taken before the change. They show Max's copy of the samples on the throwaway server, without the skincare chat, which the delete test had removed.
+- `eslint.config.mjs` also changed. It now skips the installed skills and Prisma's generated `contract.d.ts`, which gave 40 errors that aren't ours.
+- The connection string was repaired but not replaced. Its login was printed by mistake in the build session, so the password still has to be changed. It is in no file or commit of this project.
+- The first run of the migration was cut off by a 60 second limit in the build session. Postgres undid all of it, and the second run took 135 seconds.
+- Two early Prisma commands failed once with `CLI.CONFIG_UNREADABLE`. It never came back, and the cause is unknown.
+
+Outside the code: the test user Max is deleted from the Clerk development app.
+
 ## What we learned
+
+- **One transaction makes a failed migration harmless.** The run that was cut off left none of our tables behind, so it could simply run again. Never put a time limit on it.
+- **Distance is the cost.** The hosted database answers in 0.6 ms but is 0.29 s away from this computer. A connected studio loads in 0.34 s, and the first visit after a start took 6 s. The app and the database belong in the same region.
+- **Keep the number of trips low.** One query with nested `include` is one trip. A loop of queries pays the distance every time.
+- **Prove rules where breaking them is safe.** Anything that writes ran on a throwaway server, and the hosted database only got the migration, the seed and reads.
+- **Never print a connection string, even masked.** Print facts about it, such as its length and whether it parses.
+- **Stopping a dev server's shell leaves its Node processes running on Windows**, and they keep the port.
