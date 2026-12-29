@@ -339,7 +339,7 @@ Different from the plan:
 
 - The screenshots were compared with the design image, because none were taken before the change. They show Max's copy of the samples on the throwaway server, without the skincare chat, which the delete test had removed.
 - `eslint.config.mjs` also changed. It now skips the installed skills and Prisma's generated `contract.d.ts`, which gave 40 errors that aren't ours.
-- The connection string was repaired but not replaced. Its login was printed by mistake in the build session, so the password still has to be changed. It is in no file or commit of this project.
+- The connection string was repaired before the migration and replaced after it. The first password was printed by mistake in the build session, so the user deleted it and made a new one. It was never in a file or commit of this project.
 - The first run of the migration was cut off by a 60 second limit in the build session. Postgres undid all of it, and the second run took 135 seconds.
 - Two early Prisma commands failed once with `CLI.CONFIG_UNREADABLE`. It never came back, and the cause is unknown.
 
