@@ -13,7 +13,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "AdMuse",
+  title: "AdMaker",
   description: "AI product ad studio.",
 };
 

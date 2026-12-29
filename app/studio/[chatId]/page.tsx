@@ -1,0 +1,25 @@
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { requireUserId } from "@/lib/auth";
+import { getChat } from "@/lib/data/chats";
+import { idSchema } from "@/lib/studio/schemas";
+import { ChatWorkspace } from "../_parts/chat-workspace";
+import { WorkspaceFallback } from "../_parts/fallbacks";
+
+type Params = PageProps<"/studio/[chatId]">["params"];
+
+async function OpenChat({ params }: { params: Params }) {
+  const userId = await requireUserId();
+  const id = idSchema.safeParse((await params).chatId);
+  const chat = id.success ? await getChat(userId, id.data) : null;
+  if (!chat) notFound();
+  return <ChatWorkspace chat={chat} />;
+}
+
+export default function ChatPage({ params }: PageProps<"/studio/[chatId]">) {
+  return (
+    <Suspense fallback={<WorkspaceFallback />}>
+      <OpenChat params={params} />
+    </Suspense>
+  );
+}

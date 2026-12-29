@@ -10,10 +10,20 @@ const variants = {
   secondary:
     "border border-line-strong hover:bg-cream-hover active:bg-cream-pressed",
   ghost: "bg-mint-soft hover:bg-mint-hover active:bg-mint-pressed",
+  mint: "border border-line-strong bg-mint hover:bg-mint-hover active:bg-mint-pressed",
+};
+
+const sizes = {
+  /** For a row of buttons, such as the studio toolbar. */
+  sm: "h-control justify-center gap-2 px-3 sm:gap-2.5 sm:px-4",
+  md: "h-control justify-center gap-5 px-6",
+  /** Wide, with its icon at the left. */
+  lg: "h-12 justify-start gap-6 px-6",
 };
 
 type BaseProps = {
   variant?: keyof typeof variants;
+  size?: keyof typeof sizes;
   icon?: IconType;
   children: ReactNode;
   className?: string;
@@ -24,14 +34,16 @@ type LinkProps = BaseProps & ComponentProps<typeof Link> & { loading?: undefined
 
 export function Button({
   variant = "primary",
+  size = "md",
   icon: Icon,
   children,
   className,
   ...props
 }: ButtonProps | LinkProps) {
   const classes = cx(
-    "focus-ring inline-flex h-control items-center justify-center gap-5 rounded-pill px-6 font-display text-label whitespace-nowrap uppercase transition-colors disabled:pointer-events-none disabled:opacity-45",
+    "focus-ring inline-flex items-center rounded-pill font-display text-label whitespace-nowrap uppercase transition-colors disabled:pointer-events-none disabled:opacity-45",
     variants[variant],
+    sizes[size],
     className,
   );
 

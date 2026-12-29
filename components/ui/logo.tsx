@@ -7,9 +7,9 @@ export function Logo({ markOnly = false, className }: LogoProps) {
     <span className={cx("inline-flex items-center gap-2 lg:gap-4.5", className)}>
       <svg
         viewBox="0 0 65 30"
-        className="h-5.5 w-auto lg:h-7.5 shrink-0 fill-brand"
+        className="h-4.5 w-auto shrink-0 fill-brand sm:h-5.5 lg:h-7.5"
         role={markOnly ? "img" : undefined}
-        aria-label={markOnly ? "AdMuse" : undefined}
+        aria-label={markOnly ? "AdMaker" : undefined}
         aria-hidden={markOnly ? undefined : true}
       >
         <circle cx="9" cy="9" r="9" />
@@ -17,8 +17,8 @@ export function Logo({ markOnly = false, className }: LogoProps) {
         <path d="M41 30V20C41 8 50 0 65 0V15C59 15 57.5 18 56 22C54 27 49 30 41 30Z" />
       </svg>
       {!markOnly && (
-        <span className="font-display text-h2 font-bold lg:text-logo">
-          AdMuse
+        <span className="font-display text-tab font-bold sm:text-h2 lg:text-logo">
+          AdMaker
         </span>
       )}
     </span>
