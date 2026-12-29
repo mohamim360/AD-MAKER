@@ -174,7 +174,7 @@ Commits go on a new branch, `sign-in`, made from `studio`, and are not pushed.
 - [x] 4. Add the tokens, the CSS layer, Clerk's variables and words, and let `Frame` leave out two corners. (check: the design system page looks as before)
 - [x] 5. Build the shared auth layout, the photo side and both pages with their loading blocks. (check: both pages next to their images at 1448 px)
 - [x] 6. Style the later steps too: password, email code, new device, forgot password, errors. (check: a screenshot of each)
-- [ ] 7. Build the account menu, remove the avatar from the header, and drop `name` and `photoUrl` from `Account`. (check: Manage account and Sign out work on desktop and in the phone drawer)
+- [x] 7. Build the account menu, remove the avatar from the header, and drop `name` and `photoUrl` from `Account`. (check: Manage account and Sign out work on desktop and in the phone drawer)
 - [ ] 8. Compare with the images at 1448 and 1440 px, then 390 px, fix and repeat. (check: only listed differences remain)
 - [ ] 9. Run the whole Verification section, delete the test users and close out. (check: all pass)
 
