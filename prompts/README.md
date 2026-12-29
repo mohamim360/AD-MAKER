@@ -7,3 +7,4 @@ One line per plan. The agent adds a line when it writes a plan and updates the s
 | 01 | [Design system](01-design-system.md) | done |
 | 02 | [Studio](02-studio.md) | done |
 | 03 | [Sign in and sign up](03-sign-in.md) | done |
+| 04 | [Database](04-database.md) | approved |
