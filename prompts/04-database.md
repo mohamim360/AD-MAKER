@@ -279,7 +279,7 @@ Commits go on a new branch, `database`, made from `main`, and are not pushed.
 - [x] 3. Plan the migration `init` and read its SQL against the document. (check: 37 steps, and the 40 rule checks pass on a throwaway server)
 - [ ] 4. Apply it to the hosted database, once the user has replaced the connection string. (check: `migration status` and `db verify` are clean)
 - [ ] 5. Write `prisma/db.ts` and `prisma/seed.ts`, and seed the user's account. (check: a second run adds nothing, and usage equals the attempts' cost)
-- [ ] 6. Rewrite `lib/data/chats.ts`, pause sending, and delete `lib/data/sample/`. (check: types pass with no change in `components/`)
+- [x] 6. Rewrite `lib/data/chats.ts`, pause sending, and delete `lib/data/sample/`. (check: types pass with no change in `components/`)
 - [ ] 7. Run the whole Verification section, delete the test user and close out. (check: all pass)
 
 ## Files

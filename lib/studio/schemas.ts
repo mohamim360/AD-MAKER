@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PROMPT_MAX, VARIATIONS } from "./limits";
 
-export const idSchema = z.string().min(1).max(64);
+export const idSchema = z.uuid();
 
 const prompt = z
   .string()

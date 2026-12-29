@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed on 29 December 2026. No tables exist yet.
+Status: agreed on 29 December 2026, and built by the migration `init` in `migrations/app/`. The contract is `prisma/contract.prisma`.
 
 This is what AdMaker saves, how it connects, and the rules it follows. Change it only with the user, and with a migration once the tables exist.
 
@@ -295,6 +295,5 @@ None of these change a table today.
 - **Photo library.** Look at this again when fingerprints show many people uploading the same photo in several chats. It would move photos from the chat to the user, and change the rules for the same chat and for deleting.
 - **Getting the fingerprint.** Cloudinary's Admin API returns the `etag` only when an optional setting is on. Turn it on in the uploads plan, where the server confirms the file.
 - **Headline length.** Decide it in the headline plan, and check it in the database as well.
-- **Prisma 8 support.** Before writing the contract, confirm from its docs that it can express foreign keys on two columns and unique rules with a condition. If it can't, find out how to add them in the migration.
 - **Merged accounts.** Clerk can merge two users and send `user.merged`. AdMaker never merges users, so this is not handled.
 - **Generate checks the plan.** Today only the first send checks the plan's variation limit. The real `generateAds` must apply it too.
