@@ -124,6 +124,7 @@ erDiagram
 - `title` is the first 40 or so characters of the first prompt.
 - `variations` is 2, 3 or 4. (checked) Generate uses this number or the plan's limit, whichever is smaller, so a chat made on Pro still works on Free. (in code)
 - `selectedAssetId` must be an asset of the same chat. (checked) It must be an ad and not a photo, a fill or an upscale. (in code)
+- Every send empties `selectedAssetId`, so the studio opens the newest ads. Picking an ad fills it again. (in code)
 - `lastMessageAt` moves only when a message is sent, and the sidebar sorts by it.
 - The small sidebar picture is the newest photo in the chat, so it has no column.
 - On Free, older chats are hidden and not deleted. Upgrading brings them back.
@@ -183,6 +184,7 @@ photo ─┬─ ad 1 ─┬─ "make it warmer" ── "add flowers"
 
 - Editing an older ad starts a new branch. Nothing the user paid for is removed.
 - An edit starts from the clean picture without the headline, or the AI would try to redraw the letters.
+- An edited picture is saved at 3:4, with bars above and below the 4:5 ad, because the edit model can't make 4:5. Everything that uses the file crops it to 4:5 or 1:1 first. (in code)
 - The new version copies its parent's headline when it finishes. Changing it later touches only that version.
 - A fill belongs to one ad. An edited version needs its own fill, which costs 1 credit.
 

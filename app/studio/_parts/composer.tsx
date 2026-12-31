@@ -1,6 +1,6 @@
 "use client";
 
-import { Crop, Pencil, Plus, Send, X } from "lucide-react";
+import { Crop, Plus, Send, X } from "lucide-react";
 import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -8,26 +8,38 @@ import { SparklesSolid } from "@/components/ui/icons";
 import { ImageTile } from "@/components/ui/image-tile";
 import { PromptBox } from "@/components/ui/prompt-box";
 import type { Ad } from "@/lib/data/types";
-import { PHOTO_TYPES, PROMPT_MAX } from "@/lib/studio/limits";
+import { PHOTO_TYPES, PROMPT_MAX, type Tool } from "@/lib/studio/limits";
 import { type UploadedPhoto, uploadPhoto } from "@/lib/studio/upload";
-import { generateAds } from "../actions";
+import { editAd, generateAds } from "../actions";
+import { toolOf, tools } from "./tools";
 import { useSend } from "./use-send";
 
 type ComposerProps = {
   chatId: string;
-  selected?: Ad;
+  /** The ad an edit starts from. Missing when the open one can't be edited. */
+  source?: { ad: Ad; name: string };
+  /** The open ad is still being made, so it can't be edited yet. */
+  waiting: boolean;
+  tool: Tool;
+  onTool: (tool: Tool) => void;
+  canResize: boolean;
   promptRef: RefObject<HTMLTextAreaElement | null>;
   onSent: () => void;
   onResize: () => void;
 };
 
 /**
- * Every send makes a new set of ads from the chat's newest photo, with the arrow and with
- * Generate. Editing the open ad doesn't exist yet, so Edit is off.
+ * The arrow uses the mint tool on the open ad, and that makes a new version of it. Generate
+ * makes a new set from the chat's newest photo. So does the arrow when there is no ad to
+ * edit, or when a new photo is waiting in the box.
  */
 export function Composer({
   chatId,
-  selected,
+  source,
+  waiting,
+  tool: toolId,
+  onTool,
+  canResize,
   promptRef,
   onSent,
   onResize,
@@ -35,9 +47,15 @@ export function Composer({
   const [prompt, setPrompt] = useState("");
   const [photo, setPhoto] = useState<UploadedPhoto | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState<Tool | "generate">("generate");
   const fileInput = useRef<HTMLInputElement>(null);
   const { pending, error, setError, send } = useSend();
   const busy = pending || uploading;
+
+  const editing = photo ? undefined : source;
+  const blocked = waiting && !photo;
+  const tool = editing || blocked ? toolOf(toolId) : null;
+  const label = tool?.send ?? "Generate ads";
 
   async function pickPhoto(file: File) {
     setError(null);
@@ -54,19 +72,35 @@ export function Composer({
     onSent();
   }
 
+  /** True when there is something to send. */
+  function hasWords(missing: string) {
+    if (prompt.trim()) return true;
+    setError(missing);
+    promptRef.current?.focus();
+    return false;
+  }
+
   function generate() {
-    if (busy) return;
-    if (!prompt.trim()) {
-      setError("Describe the ad first.");
-      promptRef.current?.focus();
-      return;
-    }
+    if (busy || !hasWords("Describe the ad first.")) return;
+    setSending("generate");
     send(generateAds, { chatId, prompt, photoId: photo?.photoId ?? null }, done);
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    generate();
+    if (!tool) return generate();
+    if (busy) return;
+    // Enter gets here even while the arrow is off.
+    if (!editing) return setError("This ad isn’t finished yet.");
+    if (!hasWords(tool.missing)) return;
+    setSending(tool.id);
+    send(editAd, { chatId, adId: editing.ad.id, tool: tool.id, prompt }, done);
+  }
+
+  function pickTool(id: Tool) {
+    onTool(id);
+    setError(null);
+    promptRef.current?.focus();
   }
 
   return (
@@ -104,10 +138,22 @@ export function Composer({
           />
         </div>
       )}
+      {editing && (
+        <div className="mb-2 flex h-8 items-center gap-2.5 px-2">
+          <ImageTile
+            src={editing.ad.images?.square.src}
+            alt=""
+            sizes="32px"
+            radius="tile"
+            className="size-8"
+          />
+          <p className="text-small text-muted">Edits {editing.name}, 1 credit</p>
+        </div>
+      )}
       <PromptBox
         ref={promptRef}
-        label="Describe your ad"
-        placeholder="Describe your ad…"
+        label={tool ? tool.placeholder.replace("…", "") : "Describe your ad"}
+        placeholder={tool?.placeholder ?? "Describe your ad…"}
         maxLength={PROMPT_MAX}
         value={prompt}
         onChange={(event) => {
@@ -128,32 +174,47 @@ export function Composer({
           <IconButton
             type="submit"
             icon={Send}
-            label="Generate ads"
+            label={label}
             shape="plain"
-            disabled={busy}
+            disabled={busy || blocked}
           />
         }
       />
-      <div className="mt-3 flex gap-2 lg:mt-5 lg:flex-wrap lg:gap-3.5 lg:px-2.5">
+      <div className="mt-3 flex flex-wrap gap-2 lg:mt-5 lg:gap-3.5 lg:px-2.5">
         <Button
           variant="action"
           size="sm"
           icon={SparklesSolid}
-          loading={pending}
-          disabled={uploading}
+          loading={pending && sending === "generate"}
+          disabled={busy}
           onClick={generate}
           className="flex-1"
         >
           Generate
         </Button>
-        <Button variant="secondary" size="sm" icon={Pencil} disabled>
-          Edit
-        </Button>
+        {/* One row of their own on phones, above the others. The narrowest have no room for icons. */}
+        <div className="flex gap-2 max-lg:order-first max-lg:w-full lg:contents">
+          {tools.map(({ id, label: name, icon }) => (
+            <Button
+              key={id}
+              variant={editing && id === toolId ? "mint" : "secondary"}
+              size="sm"
+              icon={icon}
+              loading={pending && sending === id}
+              disabled={!editing || busy}
+              aria-pressed={editing !== undefined && id === toolId}
+              onClick={() => pickTool(id)}
+              className="max-lg:flex-auto max-[24rem]:[&>svg]:hidden"
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
         <Button
           variant="secondary"
           size="sm"
           icon={Crop}
-          disabled={selected?.status !== "succeeded"}
+          disabled={!canResize}
           onClick={onResize}
         >
           Resize
