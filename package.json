@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "check:uploads": "tsx --conditions=react-server scripts/check-uploads.ts",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {

@@ -155,9 +155,9 @@ The SDK empties the option objects it is given, so build them new on every call.
 
 On a new branch, `uploads`, made from `database`, and not pushed. The nine `public/samples/samples (n).png` files are the user's and are never staged.
 
-- [ ] 1. Commit this plan. Add `cloudinary` 2.12.1 and `CLOUDINARY_URL` in `.env.example`. (check: no secret is staged)
-- [ ] 2. Write `lib/cloudinary/client.ts` and `photos.ts`. (check: types pass)
-- [ ] 3. Write `scripts/check-uploads.ts` and the npm script. (check: every line passes except strict transformations, until the user turns it on)
+- [x] 1. Commit this plan. Add `cloudinary` 2.12.1 and `CLOUDINARY_URL` in `.env.example`. (check: no secret is staged)
+- [x] 2. Write `lib/cloudinary/client.ts` and `photos.ts`. (check: types pass)
+- [x] 3. Write `scripts/check-uploads.ts` and the npm script. (check: every line passes except strict transformations, until the user turns it on)
 - [ ] 4. Connect the browser upload: `signUpload`, `uploadPhoto`, the schemas, both forms and the signed preview. (check: a photo uploads and shows on New chat)
 - [ ] 5. Save on Generate: `startChat` and `addMessage` in `lib/data/chats.ts`, both actions, signed addresses in `lib/data/images.ts`, and the short line in the chat. (check: the race tests on the throwaway server)
 - [ ] 6. Run the whole Verification section, delete the test user and its photos, and close out.
