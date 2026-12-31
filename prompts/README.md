@@ -9,4 +9,4 @@ One line per plan. The agent adds a line when it writes a plan and updates the s
 | 03 | [Sign in and sign up](03-sign-in.md) | done |
 | 04 | [Database](04-database.md) | done |
 | 05 | [Product photo uploads](05-uploads.md) | done |
-| 06 | [Real ads](06-real-ads.md) | approved |
+| 06 | [Real ads](06-real-ads.md) | done |

@@ -1,6 +1,6 @@
 # 06 · Real ads
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -174,9 +174,9 @@ On a new branch, `real-ads`, made from `main`, and not pushed. The nine `public/
 - [x] 2. Write `lib/actions/generate.ts` and `lib/cloudinary/ads.ts` (`startAd`, `checkAd`, `findAd`, signed addresses). Write `scripts/check-provider.ts`. (check: a photo that doesn't exist answers `service_error`, for free)
 - [x] 3. Run `npm run check:provider`. **1 real picture.** (check: private, 4:5, and its price and time are written down here. The user sees the picture)
 - [x] 4. Write `lib/data/ledger.ts` (charge, refund) and `lib/data/generations.ts` (add, claim, complete, fail, retry, abandoned) and use it in `lib/data/chats.ts`. Write `scripts/check-credits.ts`. (check: every line passes on a throwaway PostgreSQL 16 server)
-- [ ] 5. Write `lib/jobs/ads.ts` (`runAds`, `rescueAds`) and connect `startChat`, `generateAds`, `retryAds` and the message route. (check: types pass, and a send with a missing photo fails and refunds in the real app, for free)
-- [ ] 6. Change the studio: signed pictures in the ad tile and the preview, Try again in the chat, the greyed out Edit and 16:9, the messages above, and no more "Saved" line. (check: screenshots at 1440 and 390 px)
-- [ ] 7. Run the whole Verification section. **3 real pictures.** Delete the test user and its pictures, and close out.
+- [x] 5. Write `lib/jobs/ads.ts` (`runAds`, `rescueAds`) and connect `startChat`, `generateAds`, `retryAds` and the message route. (check: types pass, and a send with a missing photo fails and refunds in the real app, for free)
+- [x] 6. Change the studio: signed pictures in the ad tile and the preview, Try again in the chat, the greyed out Edit and 16:9, the messages above, and no more "Saved" line. (check: screenshots at 1440 and 390 px)
+- [x] 7. Run the whole Verification section. **3 real pictures.** Delete the test user and its pictures, and close out.
 
 ## Files
 
@@ -222,8 +222,39 @@ No new packages.
 
 ## Result
 
-Filled at close-out.
+Built as planned on the branch `real-ads`, not pushed. No schema change, and no test rows in the hosted database. It made the 4 approved real pictures, which used 24 of the 50 free Cloudinary credits.
+
+- **Price and time:** one picture costs 6 Cloudinary credits and takes about 30 seconds (28.7, 30 and 34). The free 50 a month are 8 pictures, so 4 sends.
+- **A normal send:** Waiting, Generating after 4.5 s, the first ad after 31 s and the second after 35 s, without a reload. It used 2 credits.
+- **Private:** each ad is `authenticated` at `generations/<id>`, the page holds only signed addresses, an unsigned one answers 401 and the public one 404.
+- **Proof of the principle:** the server was killed 3 seconds into a retry. After a restart, opening the chat found the picture Cloudinary had finished, saved it and charged 1. Credits used always equalled the ads that didn't fail.
+- **Failing:** with a photo Cloudinary can't find, both ads failed within 4 s, both credits came back, and the header followed. Try again showed in the chat and in the preview, and made two new attempts.
+- **`npm run check:credits`:** 17 of 17 pass on a throwaway PostgreSQL 16 server, and it refuses the hosted database.
+- **Refusals:** too few credits saves nothing and keeps the words. Another user's chat, message and failed ad don't exist for the caller. Signed out, everything is closed.
+- **Speed:** Generate opened the chat after 10.6 s the first time. That never came back. Later requests, stopped just before the save, took 1 to 4 s, also straight after a restart. All of this was with a database on the same computer. The hosted one wasn't measured.
+- **`npm run check:uploads`:** 23 of 23 pass. No key, secret or provider address is in the 34 browser files.
+- Lint, types and build pass, and `migration status` is clean. The screens at 1440 and 390 px match the design.
+
+Different from the plan:
+
+- `lib/data/ledger.ts` also holds the limit of 200 and the double click guard, and `components/ui/signed.ts` is new. It tells the picture components when to skip Next.js's image optimizer.
+- The chat now scrolls to Try again when the newest ads fail. The button was hidden below the edge at 1440 px.
+- The header says "1 credit" and not "1 credits". A retry can now leave an odd number. This was built but not looked at in the browser.
+
+Not tested:
+
+- What Cloudinary answers when it refuses the words of a prompt, or fails after it has started. The code treats any end that isn't a picture as a failure and refunds it.
+- A successful send in a chat that already had ads. Its failing twin and a successful retry ran there, on the same code.
+- How long a host lets a request run. The pages ask for 120 seconds.
+
+Outside the code: the upload preset `admaker_ads` stays in Cloudinary. The test user and all test pictures there are deleted.
+
+The short prompt that would have done it in one pass: "Real ads with `gpt-image-2.5-flare-edit`. Each send saves the message, charges 2 credits and adds two job rows in one transaction, then `after()` starts them at `generations/<id>`, checks every 2 s, makes the picture private and saves it, or fails and refunds after 90 s. The poll route finishes what a stopped server left, and Try again adds new rows in the failed places."
 
 ## What we learned
 
-Filled at close-out.
+- **Choose the address before you ask.** The picture's address comes from the job's id, so a server that dies loses nothing. The next one knows where to look, and never has to pay twice to find out.
+- **The row is the truth, the running code is only a helper.** Any process can finish a job, because each step first checks that the job is still where it expects it.
+- **Charge first, refund on failure.** Charging and adding the jobs in one transaction means ten sends at once can't spend the same credit.
+- **Break it on purpose.** A photo id that doesn't exist fails for free, so the whole failure path could be tested without buying a picture.
+- **Look at the failure screen too.** Every test line passed while Try again was hidden below the edge. Only the screenshot showed it.
