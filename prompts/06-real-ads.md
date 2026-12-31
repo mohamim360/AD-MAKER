@@ -173,7 +173,7 @@ On a new branch, `real-ads`, made from `main`, and not pushed. The nine `public/
 - [x] 1. Commit this plan. Write `scripts/setup-cloudinary.ts` and run it once. It adds one signed upload preset, `admaker_ads`, to the Cloudinary account and changes nothing else. (check: a second run says it is already right)
 - [x] 2. Write `lib/actions/generate.ts` and `lib/cloudinary/ads.ts` (`startAd`, `checkAd`, `findAd`, signed addresses). Write `scripts/check-provider.ts`. (check: a photo that doesn't exist answers `service_error`, for free)
 - [x] 3. Run `npm run check:provider`. **1 real picture.** (check: private, 4:5, and its price and time are written down here. The user sees the picture)
-- [ ] 4. Write `lib/data/generations.ts` (charge, add, claim, complete, fail, retry, overdue) and use it in `lib/data/chats.ts`. Write `scripts/check-credits.ts`. (check: every line passes on a throwaway PostgreSQL 16 server)
+- [x] 4. Write `lib/data/ledger.ts` (charge, refund) and `lib/data/generations.ts` (add, claim, complete, fail, retry, abandoned) and use it in `lib/data/chats.ts`. Write `scripts/check-credits.ts`. (check: every line passes on a throwaway PostgreSQL 16 server)
 - [ ] 5. Write `lib/jobs/ads.ts` (`runAds`, `rescueAds`) and connect `startChat`, `generateAds`, `retryAds` and the message route. (check: types pass, and a send with a missing photo fails and refunds in the real app, for free)
 - [ ] 6. Change the studio: signed pictures in the ad tile and the preview, Try again in the chat, the greyed out Edit and 16:9, the messages above, and no more "Saved" line. (check: screenshots at 1440 and 390 px)
 - [ ] 7. Run the whole Verification section. **3 real pictures.** Delete the test user and its pictures, and close out.

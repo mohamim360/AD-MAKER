@@ -3,7 +3,9 @@ import { connection } from "next/server";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/photos";
 import type { GenerateAdsInput, SelectAdInput, StartChatInput } from "@/lib/studio/schemas";
 import { db, type Tx } from "@/prisma/db";
-import { adImages, photoUrl } from "./images";
+import { addAds } from "./generations";
+import { adImages, isSample, photoUrl } from "./images";
+import { monthOf, refund, Refused, saveOnce, type SaveProblem, UNTIL_BILLING } from "./ledger";
 import type { Account, Ad, Chat, ChatSummary, Message } from "./types";
 
 /*
@@ -18,14 +20,6 @@ import type { Account, Ad, Chat, ChatSummary, Message } from "./types";
  * The reads wait for `connection()`, because Next.js may otherwise render them
  * ahead of the visit.
  */
-
-/** The Pro numbers, for everyone, until the billing plan reads them from the user's plan. */
-const UNTIL_BILLING = { credits: 200, maxVariations: 4 };
-
-/** The first day of a month in UTC, the way `Usage.month` is saved. */
-function monthOf(date: Date) {
-  return `${date.toISOString().slice(0, 7)}-01`;
-}
 
 /** A user's chats that are not deleted. Every query about chats starts here. */
 function chatsOf(userId: string) {
@@ -53,8 +47,13 @@ function placesOf(attempts: Attempt[]) {
   return [...places].sort(([a], [b]) => a - b).map(([, attempt]) => attempt);
 }
 
-function toAd({ id, status, result }: Attempt): Ad {
-  return { id, status, images: result && adImages(result.publicId) };
+function toAd({ id, status, failureReason, result }: Attempt): Ad {
+  return {
+    id,
+    status,
+    refused: failureReason === "refused",
+    images: result && adImages(result.publicId),
+  };
 }
 
 function replyText(isEdit: boolean, ads: Ad[]) {
@@ -105,7 +104,7 @@ export async function getAccount(userId: string): Promise<Account> {
   }).first();
   return {
     credits: Math.max(0, UNTIL_BILLING.credits - (usage?.used ?? 0)),
-    maxVariations: UNTIL_BILLING.maxVariations,
+    maxVariations: UNTIL_BILLING.variations,
   };
 }
 
@@ -159,11 +158,9 @@ export async function getMessage(
   return row && toReply(row);
 }
 
-export type SaveProblem = "no chat" | "photo used" | "account deleted";
+/** `adIds` are the new ads to make. A repeat of an earlier request has none. */
+type Saved = { chatId: string; adIds: string[] };
 
-type Saved = { chatId: string } | { problem: SaveProblem };
-
-const UNIQUE_VIOLATION = "23505";
 const TITLE_MAX = 40;
 
 /** The start of the prompt, cut between two words where possible. */
@@ -175,42 +172,52 @@ function titleOf(prompt: string) {
   return `${space > TITLE_MAX / 2 ? start.slice(0, space) : start}…`;
 }
 
-/**
- * Runs one save for a user, all of it or none. The user's row is added if it is missing,
- * and locked, so an account can't be deleted halfway. A repeat of a request that was
- * already saved gives the chat it made.
- */
-async function saveOnce(
-  userId: string,
-  requestId: string,
-  save: (tx: Tx) => Promise<Saved>,
-): Promise<Saved> {
-  try {
-    return await db.transaction(async (tx) => {
-      const user = await tx.orm.public.User.upsert({
-        create: { id: userId },
-        update: { id: userId },
-      });
-      return user.deletedAt ? { problem: "account deleted" } : save(tx);
-    });
-  } catch (error) {
-    if ((error as { sqlState?: string }).sqlState !== UNIQUE_VIOLATION) throw error;
-    // The photo is saved before the message, so a repeat can fail on either of them.
-    const earlier = await db.orm.public.Message.where({ userId, requestId }).first();
-    return earlier ? { chatId: earlier.chatId } : { problem: "photo used" };
-  }
+/** What a repeated send made the first time. */
+async function earlierSend(userId: string, requestId: string): Promise<Saved | SaveProblem> {
+  // The photo is saved before the message, so a repeat can fail on either of them.
+  const message = await db.orm.public.Message.where({ userId, requestId }).first();
+  return message ? { chatId: message.chatId, adIds: [] } : { problem: "photo used" };
 }
 
-/** Saves a photo and then the message it came with. */
+/** The photo that new ads start from: the one just sent, or the chat's newest. */
+async function sourceOf(tx: Tx, userId: string, chatId: string, photo: ConfirmedPhoto | null) {
+  const { Asset } = tx.orm.public;
+  if (photo) return Asset.create({ ...photo, userId, chatId, kind: "upload" });
+  const newest = await Asset.where({ userId, chatId, kind: "upload" })
+    .orderBy((asset) => asset.createdAt.desc())
+    .first();
+  // A sample's picture isn't in Cloudinary, so nothing can be made from it.
+  if (!newest || isSample(newest.publicId)) throw new Refused({ problem: "no photo" });
+  return newest;
+}
+
+type Send = { chatId: string; prompt: string; requestId: string; variations: number };
+
+/** Saves a photo, the message it came with, and the ads to make. */
 async function addToChat(
   tx: Tx,
   userId: string,
-  { chatId, prompt, requestId }: { chatId: string; prompt: string; requestId: string },
+  { chatId, prompt, requestId, variations }: Send,
   photo: ConfirmedPhoto | null,
-) {
-  const { Asset, Message } = tx.orm.public;
-  const asset = photo && (await Asset.create({ ...photo, userId, chatId, kind: "upload" }));
-  await Message.create({ userId, chatId, prompt, requestId, photoAssetId: asset?.id ?? null });
+): Promise<Saved> {
+  const source = await sourceOf(tx, userId, chatId, photo);
+  const message = await tx.orm.public.Message.create({
+    userId,
+    chatId,
+    prompt,
+    requestId,
+    photoAssetId: photo && source.id,
+  });
+  // A chat made with more variations still works when the user's limit is lower.
+  const count = Math.min(variations, UNTIL_BILLING.variations);
+  const adIds = await addAds(tx, userId, {
+    chatId,
+    messageId: message.id,
+    sourceAssetId: source.id,
+    requestId,
+    positions: Array.from({ length: count }, (_, index) => index + 1),
+  });
+  return { chatId, adIds };
 }
 
 /** A new chat with its first message. The photo must come from `confirmPhoto`. */
@@ -218,12 +225,19 @@ export async function startChat(
   userId: string,
   { requestId, prompt, variations }: Omit<StartChatInput, "photoId">,
   photo: ConfirmedPhoto,
-): Promise<Saved> {
-  return saveOnce(userId, requestId, async (tx) => {
-    const chat = await tx.orm.public.Chat.create({ userId, title: titleOf(prompt), variations });
-    await addToChat(tx, userId, { chatId: chat.id, prompt, requestId }, photo);
-    return { chatId: chat.id };
-  });
+): Promise<Saved | SaveProblem> {
+  return saveOnce(
+    userId,
+    async (tx) => {
+      const { id: chatId } = await tx.orm.public.Chat.create({
+        userId,
+        title: titleOf(prompt),
+        variations,
+      });
+      return addToChat(tx, userId, { chatId, prompt, requestId, variations }, photo);
+    },
+    () => earlierSend(userId, requestId),
+  );
 }
 
 /** One more message in a chat, with a new photo or without. */
@@ -231,17 +245,21 @@ export async function addMessage(
   userId: string,
   { chatId, prompt, requestId }: Omit<GenerateAdsInput, "photoId">,
   photo: ConfirmedPhoto | null,
-): Promise<Saved> {
-  return saveOnce(userId, requestId, async (tx) => {
-    const moved = await tx.orm.public.Chat.where({
-      id: chatId,
-      userId,
-      deletedAt: null,
-    }).updateAndCount({ lastMessageAt: new Date() });
-    if (!moved) return { problem: "no chat" };
-    await addToChat(tx, userId, { chatId, prompt, requestId }, photo);
-    return { chatId };
-  });
+): Promise<Saved | SaveProblem> {
+  return saveOnce(
+    userId,
+    async (tx) => {
+      const [chat] = await tx.orm.public.Chat.where({
+        id: chatId,
+        userId,
+        deletedAt: null,
+      }).updateAll({ lastMessageAt: new Date() });
+      if (!chat) throw new Refused({ problem: "no chat" });
+      const { variations } = chat;
+      return addToChat(tx, userId, { chatId, prompt, requestId, variations }, photo);
+    },
+    () => earlierSend(userId, requestId),
+  );
 }
 
 /** Remembers which finished ad is open. False if it is missing or not finished. */
@@ -264,7 +282,7 @@ export async function selectAd(userId: string, input: SelectAdInput): Promise<bo
  */
 export async function deleteChat(userId: string, chatId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const { Chat, Generation, Usage } = tx.orm.public;
+    const { Chat, Generation } = tx.orm.public;
     const now = new Date();
     const marked = await Chat.where({ id: chatId, userId, deletedAt: null }).updateAndCount({
       deletedAt: now,
@@ -280,11 +298,7 @@ export async function deleteChat(userId: string, chatId: string): Promise<boolea
     for (const { chargedMonth, cost } of stopped) {
       refunds.set(chargedMonth, (refunds.get(chargedMonth) ?? 0) + cost);
     }
-    for (const [month, refund] of refunds) {
-      await Usage.where({ userId, month }).updateAndCount((usage, { fns }) => ({
-        used: fns.add(usage.used, -refund),
-      }));
-    }
+    for (const [month, cost] of refunds) await refund(tx, userId, month, cost);
     return true;
   });
 }

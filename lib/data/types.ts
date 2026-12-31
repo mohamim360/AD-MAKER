@@ -6,11 +6,16 @@ export type AdFormat = "square" | "portrait" | "wide";
 
 export type AdImage = { src: string; downloadUrl: string };
 
+/** One address per format. An ad has no wide one until its sides are filled in. */
+export type AdImages = { square: AdImage; portrait: AdImage; wide: AdImage | null };
+
 export type Ad = {
   id: string;
   status: AdStatus;
-  /** One address per format. Null until the ad has succeeded. */
-  images: Record<AdFormat, AdImage> | null;
+  /** It failed because of its words or its photo, so the same again would fail too. */
+  refused: boolean;
+  /** Null until the ad has succeeded. */
+  images: AdImages | null;
 };
 
 export type Message = {

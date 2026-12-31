@@ -7,7 +7,7 @@ import { Barcode } from "@/components/ui/barcode";
 import { Button } from "@/components/ui/button";
 import { ChoicePill } from "@/components/ui/choice-pill";
 import type { Ad, AdFormat } from "@/lib/data/types";
-import { adFormats } from "@/lib/studio/formats";
+import { adFormats, defaultFormat } from "@/lib/studio/formats";
 import { StudioPanel } from "./studio-panel";
 
 const notes = {
@@ -17,6 +17,8 @@ const notes = {
   failed: "No credit used.",
   succeeded: undefined,
 };
+const refusedNote =
+  "Cloudinary refused these words or this photo. Try other words. No credit used.";
 
 type PreviewProps = {
   /** The set the selected ad belongs to. */
@@ -27,7 +29,6 @@ type PreviewProps = {
   onFormat?: (format: AdFormat) => void;
   resizing?: boolean;
   onResize?: () => void;
-  onEdit?: () => void;
   onRetry?: () => void;
   retrying?: boolean;
   error?: string | null;
@@ -44,11 +45,10 @@ export function Preview({
   ads,
   selected,
   onSelect,
-  format,
+  format: wanted,
   onFormat,
   resizing = false,
   onResize,
-  onEdit,
   onRetry,
   retrying = false,
   error,
@@ -56,7 +56,10 @@ export function Preview({
 }: PreviewProps) {
   const formatsId = useId();
   const status = selected?.status ?? "empty";
-  const image = selected?.images?.[format];
+  const images = selected?.images;
+  // Real ads have no wide version yet, so one that was picked for another ad doesn't stick.
+  const format = images && !images[wanted] ? defaultFormat : wanted;
+  const image = images?.[format];
   const index = selected ? ads.indexOf(selected) : 0;
   const { ratio, label } = adFormats.find((item) => item.id === format) ?? adFormats[0];
 
@@ -69,7 +72,7 @@ export function Preview({
             src={image?.src}
             alt={`Ad ${index + 1}, ${label}`}
             ratio={ratio}
-            note={notes[status]}
+            note={selected?.refused ? refusedNote : notes[status]}
             className="aspect-4/5 min-h-0 w-full"
           >
             {status === "failed" && (
@@ -108,8 +111,7 @@ export function Preview({
             variant="secondary"
             size="sm"
             icon={Pencil}
-            disabled={!image}
-            onClick={onEdit}
+            disabled
             className="flex-1"
           >
             Edit
@@ -155,6 +157,7 @@ export function Preview({
                   name={`${formatsId}-format`}
                   value={item.id}
                   checked={item.id === format}
+                  disabled={!images?.[item.id]}
                   onChange={() => onFormat?.(item.id)}
                   className="w-20"
                 >

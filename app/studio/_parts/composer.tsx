@@ -10,26 +10,26 @@ import { PromptBox } from "@/components/ui/prompt-box";
 import type { Ad } from "@/lib/data/types";
 import { PHOTO_TYPES, PROMPT_MAX } from "@/lib/studio/limits";
 import { type UploadedPhoto, uploadPhoto } from "@/lib/studio/upload";
-import { editAd, generateAds } from "../actions";
+import { generateAds } from "../actions";
 import { useSend } from "./use-send";
 
 type ComposerProps = {
   chatId: string;
-  /** The ad an edit starts from. */
   selected?: Ad;
   promptRef: RefObject<HTMLTextAreaElement | null>;
   onSent: () => void;
-  onEdit: () => void;
   onResize: () => void;
 };
 
-/** The arrow edits the selected ad. Generate makes a new set from the same words. */
+/**
+ * Every send makes a new set of ads from the chat's newest photo, with the arrow and with
+ * Generate. Editing the open ad doesn't exist yet, so Edit is off.
+ */
 export function Composer({
   chatId,
   selected,
   promptRef,
   onSent,
-  onEdit,
   onResize,
 }: ComposerProps) {
   const [prompt, setPrompt] = useState("");
@@ -66,15 +66,8 @@ export function Composer({
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
-    // With no ad to edit yet, or a new photo to start from, sending makes a set.
-    if (!selected || photo) return generate();
-    if (!prompt.trim()) return setError("Describe the edit first.");
-    if (selected.status !== "succeeded") return setError("Pick a finished ad to edit.");
-    send(editAd, { chatId, adId: selected.id, prompt }, done);
+    generate();
   }
-
-  const edits = selected && !photo;
 
   return (
     <form onSubmit={handleSubmit}>
@@ -113,8 +106,8 @@ export function Composer({
       )}
       <PromptBox
         ref={promptRef}
-        label={edits ? "Describe your next edit" : "Describe your ad"}
-        placeholder={edits ? "Describe your next edit…" : "Describe your ad…"}
+        label="Describe your ad"
+        placeholder="Describe your ad…"
         maxLength={PROMPT_MAX}
         value={prompt}
         onChange={(event) => {
@@ -135,7 +128,7 @@ export function Composer({
           <IconButton
             type="submit"
             icon={Send}
-            label={edits ? "Send edit, 1 credit" : "Generate ads"}
+            label="Generate ads"
             shape="plain"
             disabled={busy}
           />
@@ -153,7 +146,7 @@ export function Composer({
         >
           Generate
         </Button>
-        <Button variant="secondary" size="sm" icon={Pencil} onClick={onEdit}>
+        <Button variant="secondary" size="sm" icon={Pencil} disabled>
           Edit
         </Button>
         <Button
