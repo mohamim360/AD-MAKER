@@ -19,6 +19,8 @@ export function ImageTile({
   sizes = "(min-width: 1024px) 50vw, 100vw",
   ...props
 }: ImageTileProps) {
+  // Signed addresses open only as they are, so Next.js must not resize or copy them.
+  const signed = typeof src === "string" && src.startsWith("https://");
   return (
     <span
       className={cx(
@@ -33,6 +35,7 @@ export function ImageTile({
           src={src}
           alt={alt}
           sizes={sizes}
+          unoptimized={signed}
           fill
           className="object-cover"
         />

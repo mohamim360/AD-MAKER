@@ -61,7 +61,7 @@ export function Composer({
       promptRef.current?.focus();
       return;
     }
-    send(generateAds, { chatId, prompt, photoRef: photo?.photoRef ?? null }, done);
+    send(generateAds, { chatId, prompt, photoId: photo?.photoId ?? null }, done);
   }
 
   function handleSubmit(event: FormEvent) {

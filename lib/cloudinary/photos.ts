@@ -136,6 +136,8 @@ export function signedPhotoUrl(publicId: string): string {
     sign_url: true,
     secure: true,
     force_version: false,
+    // Or the SDK adds its own version details to every address.
+    urlAnalytics: false,
     // Built on every call, because the SDK empties the objects it is given.
     transformation: [
       { width: SHOWN_AT, height: SHOWN_AT, crop: "limit" },

@@ -1,12 +1,14 @@
+import { signedPhotoUrl } from "@/lib/cloudinary/photos";
 import type { AdFormat, AdImage } from "./types";
 
 /*
- * Turns a saved picture into addresses for the browser. Only sample pictures exist
- * so far, and their files are in `public/samples`. The uploads plan replaces this
- * file with addresses that the server signs.
+ * Turns a saved picture into addresses for the browser. A user's photo gets an address
+ * signed by the server, made on every read and never saved.
  *
- * A sample's `publicId` is `samples/<asset id>/<path>`. The id is there because two
- * assets can show the same file, and a `publicId` is unique.
+ * The sample chats are stock pictures in `public/samples`, for development only. A
+ * sample's `publicId` is `samples/<asset id>/<path>`, and a user's photo can never have
+ * one, because its `publicId` starts with `users/`. Real ads don't exist yet, so only
+ * samples have ad images.
  */
 
 function samplePath(publicId: string) {
@@ -14,9 +16,9 @@ function samplePath(publicId: string) {
   return path ? `/samples/${path}` : null;
 }
 
-export function photoUrl(publicId: string): string | null {
+export function photoUrl(publicId: string): string {
   const path = samplePath(publicId);
-  return path && `${path}.jpg`;
+  return path ? `${path}.jpg` : signedPhotoUrl(publicId);
 }
 
 export function adImages(publicId: string): Record<AdFormat, AdImage> | null {

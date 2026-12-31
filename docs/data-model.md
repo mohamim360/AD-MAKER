@@ -144,7 +144,8 @@ erDiagram
 - `generationId` is unique, so one attempt can't save two pictures. (checked)
 - `publicId` is unique, so a photo belongs to one chat only. (checked)
 - `fingerprint` is Cloudinary's `etag`, a code worked out from the file, so identical files get the same code. It is not unique, because people may upload the same photo again. It shows how often they do, and lets us merge the copies if we add a photo library. It can't match two different photos of the same product.
-- A photo's row is saved when the user sends the message, after the server confirms the file is in Cloudinary.
+- A photo's row is saved when the user sends the message, after the server confirms the file is in Cloudinary. Every fact in the row comes from that answer and never from the browser. The `etag` is only in it when the lookup asks for `media_metadata`.
+- A photo's `publicId` is `users/<user id>/uploads/<photo id>`. The browser only ever sends the photo id, so it can't name another user's photo. (in code)
 
 ### Generation
 
@@ -293,7 +294,6 @@ None of these change a table today.
 
 - **Free history limit.** How many chats, or how many days, a Free user sees. Decide it in the billing plan.
 - **Photo library.** Look at this again when fingerprints show many people uploading the same photo in several chats. It would move photos from the chat to the user, and change the rules for the same chat and for deleting.
-- **Getting the fingerprint.** Cloudinary's Admin API returns the `etag` only when an optional setting is on. Turn it on in the uploads plan, where the server confirms the file.
 - **Headline length.** Decide it in the headline plan, and check it in the database as well.
 - **Merged accounts.** Clerk can merge two users and send `user.merged`. AdMaker never merges users, so this is not handled.
 - **Generate checks the plan.** Today only the first send checks the plan's variation limit. The real `generateAds` must apply it too.
