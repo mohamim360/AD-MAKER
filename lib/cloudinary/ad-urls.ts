@@ -81,9 +81,8 @@ function widthOf(word: string) {
 
 /** Draws the headline at the top, in the middle, on one or two lines. */
 function headlineSteps({ text, tone }: Headline, { width, height }: Size): Step[] {
-  const isWide = width > height;
   const base = Math.min(width, height);
-  const box = Math.round(width * (isWide ? 0.6 : 0.84));
+  const box = Math.round(width * 0.84);
   const scale = [...text].length <= SHORT ? 0.09 : 0.075;
   // A word that is wider than the box would lose its end.
   const widest = Math.max(...text.split(" ").map(widthOf));

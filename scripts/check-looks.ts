@@ -5,7 +5,7 @@
  *   npm run check:looks
  *
  * It uploads stock ads as private files and deletes them at the end. Nothing in it uses AI.
- * It costs about 0.05 of the plan's monthly credits, and never prints an address.
+ * It costs about 0.1 of the plan's monthly credits, and never prints an address.
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
@@ -20,6 +20,7 @@ import type { Headline } from "@/lib/studio/headline";
 import { setHeadlineSchema } from "@/lib/studio/schemas";
 
 const TIMEOUT_MS = 30_000;
+const GROUP = 7;
 const run = `checks/${randomUUID().slice(0, 8)}`;
 
 const dark = (text: string): Headline => ({ text, tone: "dark" });
@@ -63,7 +64,25 @@ function report(name: string, passed: boolean, found: string) {
   if (!passed) process.exitCode = 1;
 }
 
-const get = (url: string) => fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+/** One more try when no answer arrives. A refusal is an answer, so it is never retried. */
+function get(url: string) {
+  const once = async () => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return { ok: response.ok, status: response.status, headers: response.headers, bytes };
+  };
+  return once().catch(once);
+}
+
+/** A few at a time, because all of them at once are too much for a slow connection. */
+async function inGroups<Item, Found>(items: Item[], work: (item: Item, index: number) => Promise<Found>) {
+  const found: Found[] = [];
+  for (let start = 0; start < items.length; start += GROUP) {
+    const group = items.slice(start, start + GROUP);
+    found.push(...(await Promise.all(group.map((item, index) => work(item, start + index)))));
+  }
+  return found;
+}
 
 /** A stock ad as a private PNG, like the ones the model makes. */
 async function upload(file: string, name: string, bars = false): Promise<Picture> {
@@ -85,7 +104,7 @@ async function upload(file: string, name: string, bars = false): Promise<Picture
 async function download(ad: Picture, format: AdFormat, headline: Headline | null, name: string) {
   const image = adUrls(ad, format, headline, name);
   const [answer, preview] = await Promise.all([get(image.downloadUrl), get(image.src)]);
-  const bytes = Buffer.from(await answer.arrayBuffer());
+  const { bytes } = answer;
   const isPng = answer.ok && bytes.subarray(1, 4).toString() === "PNG";
   const width = isPng ? bytes.readUInt32BE(16) : 0;
   const height = isPng ? bytes.readUInt32BE(20) : 0;
@@ -122,9 +141,10 @@ async function checkShapes(ads: Picture[], barred: Picture, wide: Picture) {
     { ad: wide, format: "wide", headline: dark("Glow in every drop"), name: "perfume-wide-words" },
     { ad: wide, format: "wide", headline: dark("Slow mornings, made so much better"), name: "perfume-wide-long" },
   );
-  const found = await Promise.all(
-    jobs.map(async (job) => ({ ...job, ...(await download(job.ad, job.format, job.headline, job.name)) })),
-  );
+  const found = await inGroups(jobs, async (job) => ({
+    ...job,
+    ...(await download(job.ad, job.format, job.headline, job.name)),
+  }));
   const all = found.length;
   const count = (test: (one: (typeof found)[number]) => boolean) => found.filter(test).length;
   const opened = count(({ opened }) => opened);
@@ -136,28 +156,27 @@ async function checkShapes(ads: Picture[], barred: Picture, wide: Picture) {
 }
 
 async function checkTexts(ad: Picture) {
-  const clean = Buffer.from(await (await get(adUrls(ad, "portrait", null, "ad").src)).arrayBuffer());
+  const clean = await get(adUrls(ad, "portrait", null, "ad").src);
   const wrong: string[] = [];
-  await Promise.all(
-    texts.map(async (text, index) => {
-      const parsed = setHeadlineSchema.safeParse({ chatId: randomUUID(), adId: randomUUID(), text, tone: "dark" });
-      if (!parsed.success) return wrong.push(`${index + 1} is not accepted`);
-      const answer = await get(adUrls(ad, "portrait", dark(parsed.data.text), "ad").src);
-      const bytes = Buffer.from(await answer.arrayBuffer());
-      if (!answer.ok) return wrong.push(`${index + 1} answers ${answer.status}`);
-      // A text that Cloudinary leaves out gives the clean picture and no error.
-      if (bytes.equals(clean)) return wrong.push(`${index + 1} is not drawn`);
-      const file = `text-${index + 1}.jpg`;
-      downloads.push({ file, bytes });
-      shown.push({ caption: text, file });
-    }),
-  );
+  await inGroups(texts, async (text, index) => {
+    const parsed = parse(text);
+    if (!parsed.success) return wrong.push(`${index + 1} is not accepted`);
+    const { ok, status, bytes } = await get(adUrls(ad, "portrait", dark(parsed.data.text), "ad").src);
+    if (!ok) return wrong.push(`${index + 1} answers ${status}`);
+    // A text that Cloudinary leaves out gives the clean picture and no error.
+    if (bytes.equals(clean.bytes)) return wrong.push(`${index + 1} is not drawn`);
+    const file = `text-${index + 1}.jpg`;
+    downloads.push({ file, bytes });
+    shown.push({ caption: text, file });
+  });
   report("Signs, alphabets and long words are drawn", !wrong.length, wrong.join(", ") || `${texts.length} texts`);
 }
 
+/** What the server does with a typed headline. */
+const parse = (text: string) =>
+  setHeadlineSchema.safeParse({ chatId: randomUUID(), adId: randomUUID(), text, tone: "dark" });
+
 function checkWords() {
-  const parse = (text: string) =>
-    setHeadlineSchema.safeParse({ chatId: randomUUID(), adId: randomUUID(), text, tone: "dark" });
   const refused = ["Hot 🔥", "x".repeat(41), "I ❤️ it"].filter((text) => !parse(text).success).length;
   report("Emoji and 41 characters are refused", refused === 3, `${refused} of 3`);
   const tidy = parse("  Glow \n in   every\tdrop ").data?.text;
@@ -211,7 +230,9 @@ async function main() {
       upload("perfume-full-wide", "wide"),
       ...stock.map(({ name }) => upload(`${name}-portrait`, name)),
     ]);
-    await Promise.all([checkShapes(ads, barred, wide), checkTexts(ads[0]), checkAddresses(ads[0])]);
+    await checkAddresses(ads[0]);
+    await checkTexts(ads[0]);
+    await checkShapes(ads, barred, wide);
     await savePage();
   } finally {
     await cloudinary.api.delete_resources_by_prefix(`${run}/`, {

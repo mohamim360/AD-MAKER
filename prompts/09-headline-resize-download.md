@@ -1,6 +1,6 @@
 # 09 · Headline, resize and download
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -249,7 +249,7 @@ On a new branch, `headlines`, made from `main`, and not pushed. The nine `public
 - [x] 5. Add the fill to the job and the poll route, and the two actions. (check: a fill with a missing source fails and refunds in the real app, for free)
 - [x] 6. Build the field, the 16:9 offer and its states, and add them to `/design-system`. (check: screenshots at 1440 and 390 px)
 - [x] 7. Back up the hosted database, restore the backup to a local copy and try the migration there. Then run it on the hosted one. (check: counts and checksums of every old column are the same, and `migration status` is clean)
-- [ ] 8. Run the whole Verification section, delete the test users and their pictures, and close out.
+- [x] 8. Run the whole Verification section, delete the test users and their pictures, and close out.
 
 ## Files
 
@@ -299,8 +299,45 @@ No new packages.
 
 ## Result
 
-Filled at close-out.
+Built on the branch `headlines`, not pushed. One migration, no new package, and no test rows in the hosted database.
+
+- **Proof of the principle:** one 16:9 was filled in 7.6 s for 1 credit. After three headlines and three downloads there was still one fill, one charge and one file with the same `etag`. The teammate got it for 0 credits.
+- **Two people at once:** both pressed Fill the sides at the same moment. One fill, one of them paid, and both saw it.
+- **A killed server:** it stopped in the middle of a fill. After a restart the open chat found the finished picture after 108 s, for the same 1 credit.
+- **A failed fill:** "No credit used.", and the header went from 194 back to 195.
+- **Headlines:** `Don't wait, 50% café glow` was drawn and saved in 1.4 s, and the other color in 2.2 s. Emoji are refused, the field stops at 40, and clearing brings the clean picture back.
+- **Downloads on disk:** `dont-wait-50-cafe-glow-ad-1-4x5.png` (864 × 1080), `…-1x1.png` (864 × 864) and `glow-in-every-drop-ad-1-16x9.png` (1920 × 1080).
+- **Strangers:** signed out, from another space, with an ad of another chat or an unknown one, both new actions change nothing. The same request from the right person works.
+- **The hosted database:** 33 rows, and counts and checksums of every old column are the same before and after. It took 36 s, and was first tried on a restored copy of the backup. `migration status` is up to date.
+- **Checks:** `check:credits` 32 of 32, `check:teams` 17 of 17, `check:uploads` 23 of 23, `check:looks` 10 of 10, `check:provider -- fill` 8 of 8, lint, types and build pass.
+- **Screens:** compared at 1440, 1024, 390, 360 and 320 px.
+
+Different from the plan:
+
+- The text box has a height, and long words in capitals get smaller letters. Without them Cloudinary cut some headlines. See "What step 3 found".
+- In 16:9 the text box is 84% wide like the other shapes, and not 60%. A second line fell on the bottle cap although there was room beside it.
+- An empty stage gets taller when its words need it. On phones the button "Fill the sides" was cut off.
+- The row Edit, Resize, Download wraps on narrow screens. Download was half hidden at 1024 px, already before this plan.
+- `lib/studio/file-name.ts` is a file of its own.
+- After a headline is removed, the color goes back to dark.
+
+Known limits:
+
+- With a headline, 1:1 cuts the base off a product that fills the whole ad. That was 1 of 5 stock ads.
+- A headline crosses a product that reaches the top of the ad.
+- A teammate's new headline shows after a reload, or with the next prompt or fill.
+- The small picture beside "Edits ad 1" in the prompt box shows the headline, although the edit starts from the clean ad.
+
+Not tested: a fill of an ad fresh from the model, because one costs 6 image credits. The tests used uploaded stock ads, one of them with bars like a stored edit.
+
+**Spent:** 7 of the 12 approved fills and 0 image credits (38 of 50 used). The plan's credits went from 1.46 to 2.83 of 25, more than the 0.6 planned, mostly from repeated runs of `check:looks` at about 0.1 each. The 2 test users, their team and all test files are deleted.
+
+The short prompt that would have done it in one pass: "Under the preview, add a headline field (40 characters, no emoji, dark or light letters) and save only its text and color on the ad. Draw it with a signed Cloudinary text layer in Playfair Display, in a box with a height, and look at the pictures, because a cut text is still a 200. Trim ads to 4:5 before the smart crop, and keep 1:1 a plain crop. Make 16:9 a `b_gen_fill` during the upload, as a job that costs 1 credit and is stored once per ad. Name downloads after the headline or chat, the ad and the shape, with only a to z, 0 to 9 and hyphens."
 
 ## What we learned
 
-Filled at close-out.
+- **Store what is expensive, work out what is cheap.** A fill costs money and never comes out the same twice, so it is a file with a receipt. A headline is only words in an address, so changing it three times left nothing behind to store, pay for or clean up.
+- **"It answered 200" doesn't mean "it is right".** Every check was green while "Glow in every single drop ♥" ended in "dr…". Only looking at the picture showed it. For anything visual, a check should end in a page to look at.
+- **Let the database settle a race.** Two people pressing at once needed no lock of our own. A unique index allows one living fill per ad, and the loser's charge is undone with their row.
+- **Spend only on a button that names the price.** Picking 16:9 is looking around, so it is free. The credit goes with "Fill the sides, 1 credit".
+- **Two tests at once need two payers.** One test seemed to charge twice, because another one was spending the same person's credits beside it.
