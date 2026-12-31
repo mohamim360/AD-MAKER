@@ -27,6 +27,8 @@ export const words: LocalizationResource = {
       actionText: "Already have an account?",
       actionLink: "Sign in",
     },
+    // People with an invitation start here, because their email is known.
+    continue: { title: "Almost there", subtitle: "Fill in what’s missing to continue." },
     emailCode: { subtitle: "Enter the code we sent to your email." },
   },
   // The studio says "team" where Clerk says "organization".

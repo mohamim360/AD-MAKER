@@ -187,7 +187,7 @@ On a new branch, `teams`, made from `main`, and not pushed. The nine `public/sam
 - [x] 5. Add the delete rule, refunds per payer, and the space check on a new chat. Write `scripts/check-teams.ts`. (check: every line passes on the throwaway server)
 - [x] 6. Show senders: `lib/clerk/people.ts`, the bubble and the new chat line. Add the states to `/design-system`. (check: screenshots at 1440 and 390 px)
 - [x] 7. Add the chat route, the 5 second question, the token on background requests and the two tab rule. (check: two browsers in one chat, and two tabs in two teams)
-- [ ] 8. Set the two Clerk paths, after a preview. (check: an invitation link opens our sign up page and joins the team)
+- [x] 8. Set the two Clerk paths, after a preview. (check: an invitation link opens our sign up page and joins the team)
 - [ ] 9. Back up the hosted database, count its rows, migrate it, and count again. (check: the same counts, every `workspaceId` equals its `userId`, and `migration status` is clean)
 - [ ] 10. Run the whole Verification section, delete the test users and teams, update `docs/data-model.md`, and close out.
 
