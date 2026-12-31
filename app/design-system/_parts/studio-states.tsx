@@ -2,6 +2,7 @@
 
 import { Plus, RotateCw, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { HeadlineField } from "@/app/studio/_parts/headline-field";
 import { Preview } from "@/app/studio/_parts/preview";
 import { toolOf, tools } from "@/app/studio/_parts/tools";
 import { AdStage, AdTile } from "@/components/ui/ad-tile";
@@ -255,15 +256,77 @@ function ToolStates() {
 
 const versions = (count: number): Ad[] =>
   Array.from({ length: count }, (_, index) => {
-    const image = { src: photo, downloadUrl: photo };
+    const image = { src: photo, downloadUrl: photo, fileName: "ad.png" };
     return {
       id: String(index),
       parentId: index ? "0" : null,
       status: "succeeded",
       refused: false,
       images: { square: image, portrait: image, wide: null },
+      headline: null,
+      fill: null,
     };
   });
+
+function HeadlineStates() {
+  const glow = { text: "Glow in every drop", tone: "dark" } as const;
+  return (
+    <Panel title="Headline field">
+      <div className="mt-5 grid items-start gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
+        <State label="Empty">
+          <HeadlineField saved={null} onSave={nothing} />
+        </State>
+        <State label="Saved, dark. Type to see the check">
+          <HeadlineField saved={glow} onSave={nothing} />
+        </State>
+        <State label="Saved, light">
+          <HeadlineField saved={{ ...glow, tone: "light" }} onSave={nothing} />
+        </State>
+        <State label="Saving">
+          <HeadlineField saved={glow} onSave={nothing} saving />
+        </State>
+        <State label="Error">
+          <HeadlineField
+            saved={glow}
+            onSave={nothing}
+            error="We couldn’t draw that headline. Try other words."
+          />
+        </State>
+        <State label="Off, no finished ad">
+          <HeadlineField saved={null} />
+        </State>
+      </div>
+    </Panel>
+  );
+}
+
+function FillStates() {
+  const [ad] = versions(1);
+  const states = [
+    { label: "never asked for", fill: null },
+    { label: "waiting", fill: "queued" },
+    { label: "running", fill: "running" },
+    { label: "failed", fill: "failed" },
+  ] as const;
+  return (
+    <Panel title="16:9 of an ad">
+      <div className="mt-5 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
+        {states.map(({ label, fill }) => (
+          <State key={label} label={label}>
+            <Preview
+              ads={[ad]}
+              selected={{ ...ad, fill }}
+              format="wide"
+              resizing
+              onEdit={nothing}
+              onHeadline={nothing}
+            />
+          </State>
+        ))}
+      </div>
+    </Panel>
+  );
+}
 
 function VersionStates() {
   const [four, six] = [versions(4), versions(6)];
@@ -381,6 +444,8 @@ export function StudioStates() {
       <ChatStates />
       <ToolStates />
       <VersionStates />
+      <HeadlineStates />
+      <FillStates />
       <PromptStates />
       <UploadStates />
       <OverlayStates />

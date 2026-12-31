@@ -14,18 +14,19 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { ChoicePill } from "@/components/ui/choice-pill";
 import { cx } from "@/components/ui/cx";
-import type { Ad, Chat, People } from "@/lib/data/types";
+import type { Ad, AdFormat, Chat, People } from "@/lib/data/types";
 import {
   editableAd,
   failedAds,
   isFinished,
+  isSettled,
   leadAd,
   newestAds,
   versionsOf,
 } from "@/lib/studio/ads";
 import { defaultFormat } from "@/lib/studio/formats";
 import type { Tool } from "@/lib/studio/limits";
-import { retryAds, selectAd } from "../actions";
+import { fillSides, retryAds, selectAd, setHeadline } from "../actions";
 import { Composer } from "./composer";
 import { Conversation } from "./conversation";
 import { Notice } from "./notice";
@@ -52,10 +53,14 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
   const [view, setView] = useState<View>("chat");
   // A place and not an id, so a retried ad stays selected.
   const [picked, setPicked] = useState<{ messageId: string; index: number } | null>(null);
-  const [format, setFormat] = useState(defaultFormat);
+  const [wanted, setWanted] = useState<{ format: AdFormat; adId?: string }>({
+    format: defaultFormat,
+  });
   const [resizing, setResizing] = useState(false);
   const [tool, setTool] = useState<Tool>("edit");
   const retry = useSend();
+  const fill = useSend();
+  const headline = useSend();
   const viewName = useId();
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -76,6 +81,10 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
   const siblings = areVersions ? versions : (setOf(selected)?.ads ?? []);
   const source = editableAd(messages, selected);
   const sourceName = `${areVersions ? "version" : "ad"} ${source ? siblings.indexOf(source) + 1 : ""}`;
+
+  // A 16:9 is offered only on the ad it was picked for. Another ad without one opens as usual.
+  const hasWanted = wanted.adId === selected?.id || selected?.images?.[wanted.format];
+  const format = wanted.format === "wide" && !hasWanted ? defaultFormat : wanted.format;
 
   // Try again shows up below a set when it fails, so that scrolls to the end too.
   const canRetryNewest = failedAds(newestAds(messages)).length > 0;
@@ -118,7 +127,7 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
   }
 
   // A failed ad gives its credit back, and only the server knows the header's new number.
-  const allFinished = ads.every(isFinished);
+  const allFinished = ads.every(isSettled);
   const wasMaking = useRef(false);
   const refresh = useEffectEvent(() => {
     // It can bring a teammate's prompt along.
@@ -136,7 +145,7 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
     if (!message) return;
     setPicked({ messageId: message.id, index: message.ads.indexOf(ad) });
     setView("preview");
-    retry.setError(null);
+    for (const { setError } of [retry, fill, headline]) setError(null);
     // Only remembers the choice for next time, so a failure changes nothing on screen.
     if (ad.status === "succeeded") selectAd({ chatId: chat.id, adId: ad.id }).catch(() => {});
   }
@@ -239,13 +248,23 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
         selected={selected}
         onSelect={select}
         format={format}
-        onFormat={setFormat}
+        onFormat={(id) => {
+          setWanted({ format: id, adId: selected?.id });
+          fill.setError(null);
+        }}
         resizing={resizing}
         onResize={() => setResizing(!resizing)}
         onEdit={source && startEdit}
         onRetry={() => selected && retry.send(retryAds, { adIds: [selected.id] })}
         retrying={retry.pending}
-        error={retry.error}
+        onFill={() => selected && fill.send(fillSides, { chatId: chat.id, adId: selected.id })}
+        filling={fill.pending}
+        onHeadline={(words) =>
+          selected && headline.send(setHeadline, { chatId: chat.id, adId: selected.id, ...words })
+        }
+        savingHeadline={headline.pending}
+        headlineError={headline.error}
+        error={retry.error ?? fill.error}
         className={cx(view !== "preview" && "max-lg:hidden")}
       />
     </>

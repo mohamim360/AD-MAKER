@@ -246,8 +246,8 @@ On a new branch, `headlines`, made from `main`, and not pushed. The nine `public
 - [x] 2. Change the contract, plan the migration `headline` and read its SQL. Update `docs/data-model.md`. (check: on a throwaway PostgreSQL 16 server, a headline of 41 characters, an empty one, and one without its tone are refused)
 - [x] 3. Write `lib/cloudinary/ad-urls.ts` and `lib/studio/headline.ts`. Add `scripts/check-looks.ts` with the texts, crops and names from the facts table. (check: every line answers 200, and a contact sheet of the stock ads in 3 shapes looks right)
 - [x] 4. Add `setHeadline` and `addFill` to the data layer, the fill to `claimAd` and `completeAd`, and the new fields to `Ad`. Extend `check:credits` and `check:teams`. (check: every line passes)
-- [ ] 5. Add the fill to the job and the poll route, and the two actions. (check: a fill with a missing source fails and refunds in the real app, for free)
-- [ ] 6. Build the field, the 16:9 offer and its states, and add them to `/design-system`. (check: screenshots at 1440 and 390 px)
+- [x] 5. Add the fill to the job and the poll route, and the two actions. (check: a fill with a missing source fails and refunds in the real app, for free)
+- [x] 6. Build the field, the 16:9 offer and its states, and add them to `/design-system`. (check: screenshots at 1440 and 390 px)
 - [ ] 7. Back up the hosted database, restore the backup to a local copy and try the migration there. Then run it on the hosted one. (check: counts and checksums of every old column are the same, and `migration status` is clean)
 - [ ] 8. Run the whole Verification section, delete the test users and their pictures, and close out.
 
