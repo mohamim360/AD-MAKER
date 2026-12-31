@@ -59,7 +59,7 @@ Facts tested on the account on 31 December 2026, with no picture generated and e
 | Its private address, unsigned and signed | 401 and 200 |
 | Signed 4:5 crop, and signed 1:1 download with a file name | 200 and 200 |
 
-Not in the docs, so the first real picture has to show it: the price, the time, the exact size, and what a failed task looks like.
+The first real picture, made in step 3 from a private photo: **6 Cloudinary credits**, 28.7 s, exactly 1024 × 1280, PNG. Its public address answered 404 after the move, and its private one 401 without a signature. So the free 50 credits make 8 pictures a month. What a failed task looks like is still unknown.
 
 ## Design
 
@@ -170,9 +170,9 @@ This plan's tests make **4 real pictures at most**: 1 in `check:provider`, 2 in 
 
 On a new branch, `real-ads`, made from `main`, and not pushed. The nine `public/samples/samples (n).png` files are the user's and are never staged.
 
-- [ ] 1. Commit this plan. Write `scripts/setup-cloudinary.ts` and run it once. It adds one signed upload preset, `admaker_ads`, to the Cloudinary account and changes nothing else. (check: a second run says it is already right)
-- [ ] 2. Write `lib/actions/generate.ts` and `lib/cloudinary/ads.ts` (`startAd`, `checkAd`, `findAd`, signed addresses). Write `scripts/check-provider.ts`. (check: a photo that doesn't exist answers `service_error`, for free)
-- [ ] 3. Run `npm run check:provider`. **1 real picture.** (check: private, 4:5, and its price and time are written down here. The user sees the picture)
+- [x] 1. Commit this plan. Write `scripts/setup-cloudinary.ts` and run it once. It adds one signed upload preset, `admaker_ads`, to the Cloudinary account and changes nothing else. (check: a second run says it is already right)
+- [x] 2. Write `lib/actions/generate.ts` and `lib/cloudinary/ads.ts` (`startAd`, `checkAd`, `findAd`, signed addresses). Write `scripts/check-provider.ts`. (check: a photo that doesn't exist answers `service_error`, for free)
+- [x] 3. Run `npm run check:provider`. **1 real picture.** (check: private, 4:5, and its price and time are written down here. The user sees the picture)
 - [ ] 4. Write `lib/data/generations.ts` (charge, add, claim, complete, fail, retry, overdue) and use it in `lib/data/chats.ts`. Write `scripts/check-credits.ts`. (check: every line passes on a throwaway PostgreSQL 16 server)
 - [ ] 5. Write `lib/jobs/ads.ts` (`runAds`, `rescueAds`) and connect `startChat`, `generateAds`, `retryAds` and the message route. (check: types pass, and a send with a missing photo fails and refunds in the real app, for free)
 - [ ] 6. Change the studio: signed pictures in the ad tile and the preview, Try again in the chat, the greyed out Edit and 16:9, the messages above, and no more "Saved" line. (check: screenshots at 1440 and 390 px)
