@@ -1,6 +1,6 @@
 # 08 · Teams
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -189,7 +189,7 @@ On a new branch, `teams`, made from `main`, and not pushed. The nine `public/sam
 - [x] 7. Add the chat route, the 5 second question, the token on background requests and the two tab rule. (check: two browsers in one chat, and two tabs in two teams)
 - [x] 8. Set the two Clerk paths, after a preview. (check: an invitation link opens our sign up page and joins the team)
 - [x] 9. Back up the hosted database, count its rows, migrate it, and count again. (check: the same counts, every `workspaceId` equals its `userId`, and `migration status` is clean)
-- [ ] 10. Run the whole Verification section, delete the test users and teams, update `docs/data-model.md`, and close out.
+- [x] 10. Run the whole Verification section, delete the test users and teams, update `docs/data-model.md`, and close out.
 
 ## Files
 
@@ -235,8 +235,39 @@ No new packages. `@clerk/mosaic` already comes with `@clerk/nextjs`.
 
 ## Result
 
-Filled at close-out: what shipped, how it differed from the plan and why, and the one short prompt that would have produced this in one pass.
+Built on the branch `teams`, not pushed. One migration, no new package, and no test rows in the hosted database.
+
+- **The hosted database:** 1 user, 5 chats, 6 messages, 8 pictures and 11 attempts. Counts and checksums of every old column are the same before and after, 0 rows have a wrong owner, and `migration status` is up to date. It took 62 s. The same migration was first tried on a copy restored from the backup.
+- **Existing chats:** read through the app's own code, all 5 are listed and open as personal, and none of them from a team.
+- **A teammate's real edit:** Ada saw Max's prompt with their name after 4.9 s, and both saw the finished ad after 18.9 s. Max's credits went from 186 to 185, and Ada's stayed at 183.
+- **Proof of the principle:** `check:teams` 16 of 16. With one owner filter taken out, it failed as it should.
+- **Signed out, with the proxy's redirect off:** 3 pages and 7 actions go to sign in, and both routes answer 404. The same requests work for someone signed in, and both routes answer 404 for them too with personal open.
+- **Invitations:** accepted from the menu, and from the link, which opens our sign up page, asks only for a password and opens the studio in the team.
+- **Someone removed from the team:** their open chat was gone after 55.8 s, and their tab was back in personal.
+- **Two tabs in two spaces:** an ad finished in the tab in the background, and neither tab ever showed the other's chats.
+- **Clerk silent or down:** the chat opens after 3 s at most, and the names say "Teammate".
+- **Checks:** `check:credits` 24 of 24, `check:uploads` 23 of 23, lint, types and build pass.
+
+Different from the plan:
+
+- The backup is a file per table and not a `pg_dump`, because the hosted server is version 17 and this computer only has the tool for 16, which refuses newer servers. It was restored into an empty database and matched. It is kept outside the project.
+- An open chat of a removed person goes back to personal and says "No chat here". Clerk stops giving that tab a token, so the page couldn't ask any more, and at first the chat stayed on screen.
+- One fix the plan didn't have. On a production build, people sometimes ended on an empty sign in page right after signing in, 1 time in 3, and after an invitation link too. The header loaded the studio early while they were signed out, and the router remembered "sign in first". Early loading is now off on those two pages, and 6 of 6 landed in the studio.
+- The invitation page says "Almost there", because Clerk's own words were "Fill in missing fields".
+
+Not tested:
+
+- The invitation email itself. Test addresses get none.
+- A new ad with Generate in a team, because two cost 12 image credits. The real edit used the same jobs, credits and owner checks, and Generate is covered against the database.
+
+**Spent:** 1 of the 2 approved image credits, so 38 of 50 are used this month. The 3 test users, 2 test teams and their 7 files are deleted.
+
+The short prompt that would have done it in one pass: "Add teams with Clerk Organizations and `<Switcher />` in the account menu. Give `Chat`, `Message`, `Asset` and `Generation` a `workspaceId`, which is the session's `orgId ?? userId`, and filter every read and write by it. `userId` stays the person who did it and who pays. Fill it from `userId` in the migration. Let the starter and admins delete, show the sender on each prompt, ask for news every 5 s with the tab's own token, and send a tab back to personal when Clerk refuses it a token."
 
 ## What we learned
 
-The system design takeaway in two or three sentences, written for a viewer.
+- **Whose it is and who did it are two questions.** One column used to answer both. With a column for each, teams became one filter that is the same everywhere, and "who pays" and "who sent it" needed no change at all.
+- **Make the wrong row impossible, not just unlikely.** The database refuses a message whose space differs from its chat's. A forgotten filter in new code can then hide data, but it can't mix two teams.
+- **Test being thrown out, not only being let in.** Everything worked for members. The bug was in what a removed person's open tab does when nobody answers it any more.
+- **A backup is only a backup once it has been restored.** Putting it into an empty database took a minute, and gave us a copy of the real rows to practise the migration on.
+- **"Who is signed in" belongs to a tab, and a cookie belongs to the browser.** Two tabs in two teams share one cookie, so anything a tab asks in the background has to carry its own token.
