@@ -8,7 +8,6 @@
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { TOOLS } from "@/lib/studio/limits";
 import { addMessage, deleteChat, editAd, startChat } from "@/lib/data/chats";
 import {
   abandonedAds,
@@ -17,46 +16,26 @@ import {
   failAd,
   retryAds,
 } from "@/lib/data/generations";
-import { monthOf, UNTIL_BILLING } from "@/lib/data/ledger";
+import { UNTIL_BILLING } from "@/lib/data/ledger";
+import { TOOLS } from "@/lib/studio/limits";
 import { db } from "@/prisma/db";
+import {
+  adsOf,
+  type Check,
+  finish,
+  made,
+  month,
+  newUser,
+  photoOf,
+  pictureOf,
+  runChecks,
+  used,
+} from "./check-kit";
 
-const { Asset, Chat, Generation, Message, Usage, User } = db.orm.public;
-
-const run = `check_${randomUUID().slice(0, 8)}`;
-const users: string[] = [];
-const month = monthOf(new Date());
-
-function newUser() {
-  const user = `${run}_${users.length + 1}`;
-  users.push(user);
-  return user;
-}
+const { Asset, Chat, Generation, Message, Usage } = db.orm.public;
 
 /** Someone with no team open. */
 const me = (userId: string) => ({ userId, workspaceId: userId, isAdmin: false });
-
-const photoOf = (user: string) => ({
-  publicId: `users/${user}/uploads/${randomUUID()}`,
-  cloudinaryId: "check",
-  fingerprint: "check",
-  width: 512,
-  height: 512,
-  format: "jpg",
-});
-
-const pictureOf = (id: string) => ({
-  publicId: `generations/${id}`,
-  cloudinaryId: "check",
-  width: 1024,
-  height: 1280,
-  format: "png",
-});
-
-/** What a save made, or a loud failure. */
-function made<Saved extends object>(answer: Saved): Exclude<Saved, { problem: unknown }> {
-  if ("problem" in answer) throw new Error(`Refused: ${answer.problem}`);
-  return answer as Exclude<Saved, { problem: unknown }>;
-}
 
 async function newChat(user = newUser()) {
   const send = { requestId: randomUUID(), prompt: "An ad", variations: 2 as const };
@@ -76,8 +55,7 @@ async function halfFailed() {
 /** A chat with one finished ad to edit, and the words for one edit of it. */
 async function finishedAd() {
   const { user, chatId, adIds: [id] } = await newChat();
-  await claimAd(user, id);
-  await completeAd(user, id, pictureOf(id));
+  await finish(user, id);
   const edit = (adId = id, tool: (typeof TOOLS)[number] = "edit") => ({
     requestId: randomUUID(),
     chatId,
@@ -91,24 +69,7 @@ async function finishedAd() {
 const pictureRow = (user: string, id: string) =>
   Asset.where({ userId: user, generationId: id }).first();
 
-async function used(user: string, when = month) {
-  return (await Usage.where({ userId: user, month: when }).first())?.used ?? 0;
-}
-
-const adsOf = (user: string) => Generation.where({ userId: user }).all();
-
-type Result = { name: string; passed: boolean; found: string };
-
-async function check(name: string, prove: () => Promise<[boolean, string]>): Promise<Result> {
-  try {
-    const [passed, found] = await prove();
-    return { name, passed, found };
-  } catch (problem) {
-    return { name, passed: false, found: problem instanceof Error ? problem.message : "failed" };
-  }
-}
-
-const checks: [string, () => Promise<[boolean, string]>][] = [
+const checks: Check[] = [
   ["A send makes 2 waiting ads and takes 2 credits", async () => {
     const { user } = await newChat();
     const ads = await adsOf(user);
@@ -257,16 +218,15 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   ["Versions form a tree, and keep the headline", async () => {
     const { user, id, edit } = await finishedAd();
     await Asset.where({ userId: user, generationId: id }).updateAndCount({ headline: "Bloom" });
-    const finish = async (from: string) => {
+    const nextVersion = async (from: string) => {
       const { adIds: [version] } = made(await editAd(me(user), edit(from)));
-      await claimAd(user, version);
-      await completeAd(user, version, pictureOf(version));
+      await finish(user, version);
       return version;
     };
-    const second = await finish(id);
-    const third = await finish(second);
+    const second = await nextVersion(id);
+    const third = await nextVersion(second);
     // Back to the first one, which starts another branch.
-    const branch = await finish(id);
+    const branch = await nextVersion(id);
     const rows = await Promise.all([id, second, third, branch].map((ad) => pictureRow(user, ad)));
     const [a, b, c, d] = rows;
     const linked = b?.parentId === a?.id && c?.parentId === b?.id && d?.parentId === a?.id;
@@ -339,67 +299,4 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   }],
 ];
 
-/** Every user's credits are the cost of their ads that didn't fail, month by month. */
-async function audit(): Promise<[boolean, string]> {
-  const wrong: string[] = [];
-  for (const user of users) {
-    const expected = new Map<string, number>();
-    for (const ad of await adsOf(user)) {
-      const cost = ad.status === "failed" ? 0 : ad.cost;
-      expected.set(ad.chargedMonth, (expected.get(ad.chargedMonth) ?? 0) + cost);
-    }
-    for (const row of await Usage.where({ userId: user }).all()) {
-      if (row.used !== (expected.get(row.month) ?? 0)) wrong.push(user);
-    }
-  }
-  return [!wrong.length, wrong.length ? `wrong for ${wrong.join(", ")}` : `${users.length} users add up`];
-}
-
-/** The order from `docs/data-model.md`, because these rows point at each other. */
-async function cleanUp() {
-  for (const userId of users) {
-    await Generation.where({ userId })
-      .where((ad) => ad.status.in(["queued", "running"]))
-      .updateAndCount({ status: "failed", failureReason: "chat_deleted" });
-    await Chat.where({ userId }).updateAndCount({ selectedAssetId: null });
-    await Generation.where({ userId }).updateAndCount({ chatId: null, messageId: null, sourceAssetId: null });
-    await Message.where({ userId }).deleteAndCount();
-    // Newest first, because a version points at the one it came from.
-    const versions = await Asset.where({ userId, kind: "generated" })
-      .orderBy((asset) => asset.createdAt.desc())
-      .all();
-    for (const { id } of versions) await Asset.where({ id, userId }).deleteAndCount();
-    await Asset.where({ userId }).deleteAndCount();
-    await Chat.where({ userId }).deleteAndCount();
-    await Generation.where({ userId }).deleteAndCount();
-    await Usage.where({ userId }).deleteAndCount();
-    await User.where({ id: userId }).deleteAndCount();
-  }
-}
-
-async function main() {
-  const host = URL.parse(process.env.DATABASE_URL ?? "")?.hostname;
-  if (host !== "localhost" && host !== "127.0.0.1") {
-    throw new Error("This writes test rows. Point DATABASE_URL at a database on this computer.");
-  }
-  let results: Result[] = [];
-  try {
-    results = await Promise.all(checks.map(([name, prove]) => check(name, prove)));
-    results.push(await check("Every credit used belongs to an ad that didn't fail", audit));
-  } finally {
-    await cleanUp();
-  }
-  for (const { name, passed, found } of results) {
-    console.log(`${passed ? "✅" : "❌"} ${name} (${found})`);
-  }
-  const failed = results.filter(({ passed }) => !passed).length;
-  console.log(`\n${results.length - failed} of ${results.length} passed.`);
-  if (failed) process.exitCode = 1;
-}
-
-main()
-  .catch((problem) => {
-    console.error(problem instanceof Error ? problem.message : problem);
-    process.exitCode = 1;
-  })
-  .finally(() => db.close());
+runChecks(checks);

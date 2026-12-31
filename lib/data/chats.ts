@@ -256,7 +256,7 @@ async function addToChat(
 /** A new chat with its first message. The photo must come from `confirmPhoto`. */
 export async function startChat(
   caller: Caller,
-  { requestId, prompt, variations }: Omit<StartChatInput, "photoId">,
+  { requestId, prompt, variations }: Omit<StartChatInput, "photoId" | "workspaceId">,
   photo: ConfirmedPhoto,
 ): Promise<Saved | SaveProblem> {
   return saveOnce(

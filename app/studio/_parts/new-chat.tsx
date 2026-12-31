@@ -23,8 +23,10 @@ function defaultVariations(max: number): Variations {
   return max >= 3 ? 3 : 2;
 }
 
+type NewChatProps = { workspaceId: string; maxVariations: number };
+
 /** The empty state: a product photo, what the ad should say, and how many. */
-export function NewChat({ maxVariations }: { maxVariations: number }) {
+export function NewChat({ workspaceId, maxVariations }: NewChatProps) {
   const [photo, setPhoto] = useState<UploadedPhoto | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -52,7 +54,8 @@ export function NewChat({ maxVariations }: { maxVariations: number }) {
     if (!prompt.trim()) setError("Describe the ad first.");
     if (!photo || !prompt.trim()) return;
     // This page is kept in memory after the new chat opens, so it is cleared by hand.
-    send(startChat, { prompt, photoId: photo.photoId, variations }, () => {
+    const input = { workspaceId, prompt, photoId: photo.photoId, variations };
+    send(startChat, input, () => {
       setPhoto(null);
       setPrompt("");
       setVariations(defaultVariations(maxVariations));

@@ -10,7 +10,14 @@ export const maxDuration = 120;
 async function EmptyStudio() {
   const caller = await requireCaller();
   const { maxVariations } = await getAccount(caller);
-  return <NewChat maxVariations={maxVariations} />;
+  // A key of its own, so words and a photo never move from one space to another.
+  return (
+    <NewChat
+      key={caller.workspaceId}
+      workspaceId={caller.workspaceId}
+      maxVariations={maxVariations}
+    />
+  );
 }
 
 export default function StudioPage() {

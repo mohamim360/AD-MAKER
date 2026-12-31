@@ -84,7 +84,11 @@ export async function startChat(input: StartChatInput): Promise<ActionResult> {
   const caller = await requireCaller();
   const parsed = startChatSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  const { photoId, ...message } = parsed.data;
+  const { photoId, workspaceId, ...message } = parsed.data;
+  // Every other action names a chat, and a chat from another space is simply not found.
+  if (workspaceId !== caller.workspaceId) {
+    return { error: "You switched teams in another tab. Reload this page." };
+  }
 
   const [{ maxVariations }, checked] = await Promise.all([
     chats.getAccount(caller),

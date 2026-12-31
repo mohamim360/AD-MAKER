@@ -16,6 +16,8 @@ const requestId = z.uuid();
 
 export const startChatSchema = z.object({
   requestId,
+  /** Whose space the page was drawn for. Only compared with the session, never trusted. */
+  workspaceId: z.string().max(100),
   prompt,
   photoId,
   variations: z.literal(VARIATIONS),
