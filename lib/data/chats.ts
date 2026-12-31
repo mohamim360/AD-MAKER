@@ -89,6 +89,7 @@ function toReply(row: MessageRow): Message | null {
   return {
     id: row.id,
     author: "assistant",
+    senderId: null,
     text: replyText(attempts[0].action !== "generate", ads),
     photoUrl: null,
     edit: null,
@@ -107,6 +108,7 @@ function toBubbles(row: MessageRow): Message[] {
   const prompt: Message = {
     id: `${row.id}-prompt`,
     author: "user",
+    senderId: row.userId,
     text: row.prompt,
     photoUrl: row.photo && photoUrl(row.photo.publicId),
     edit: toEdit(row.generations),

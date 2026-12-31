@@ -1,5 +1,6 @@
 "use client";
 
+import { useOrganization } from "@clerk/nextjs";
 import { Send } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -23,10 +24,21 @@ function defaultVariations(max: number): Variations {
   return max >= 3 ? 3 : 2;
 }
 
-type NewChatProps = { workspaceId: string; maxVariations: number };
+type NewChatProps = { workspaceId: string; isTeam: boolean; maxVariations: number };
+
+/** Its name comes from the browser's session, so it can be a moment late. */
+function TeamLine({ teamId }: { teamId: string }) {
+  const { organization } = useOrganization();
+  const name = organization?.id === teamId ? organization.name : "your team";
+  return (
+    <p className="text-body text-muted">
+      Everyone in <span className="font-medium text-ink">{name}</span> will see this chat.
+    </p>
+  );
+}
 
 /** The empty state: a product photo, what the ad should say, and how many. */
-export function NewChat({ workspaceId, maxVariations }: NewChatProps) {
+export function NewChat({ workspaceId, isTeam, maxVariations }: NewChatProps) {
   const [photo, setPhoto] = useState<UploadedPhoto | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -74,6 +86,7 @@ export function NewChat({ workspaceId, maxVariations }: NewChatProps) {
           <p className="mt-1.5 text-body text-muted">
             Add a photo, describe the ad, and pick how many you want.
           </p>
+          {isTeam && <TeamLine teamId={workspaceId} />}
           <UploadBox
             title="Drop a product photo here"
             hint={`JPG, PNG or WebP, up to ${PHOTO_MAX_MB} MB`}

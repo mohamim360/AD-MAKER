@@ -5,7 +5,7 @@ import { AdTile } from "@/components/ui/ad-tile";
 import { Button } from "@/components/ui/button";
 import { ChatBubble } from "@/components/ui/chat-bubble";
 import { cx } from "@/components/ui/cx";
-import type { Ad, Message } from "@/lib/data/types";
+import type { Ad, Message, People } from "@/lib/data/types";
 import { failedAds, isFinished } from "@/lib/studio/ads";
 import { retryAds } from "../actions";
 import { LocalTime } from "./local-time";
@@ -14,6 +14,7 @@ import { useSend } from "./use-send";
 
 type ConversationProps = {
   messages: Message[];
+  people: People | null;
   selected?: Ad;
   onSelect: (ad: Ad) => void;
   offline: boolean;
@@ -42,7 +43,13 @@ function RetrySet({ adIds }: { adIds: string[] }) {
   );
 }
 
-export function Conversation({ messages, selected, onSelect, offline }: ConversationProps) {
+export function Conversation({
+  messages,
+  people,
+  selected,
+  onSelect,
+  offline,
+}: ConversationProps) {
   const running = messages.findLast((message) => !message.ads.every(isFinished));
 
   return (
@@ -54,6 +61,7 @@ export function Conversation({ messages, selected, onSelect, offline }: Conversa
             <li key={message.id}>
               <ChatBubble
                 author={message.author}
+                sender={message.senderId ? people?.[message.senderId] : null}
                 text={message.text}
                 photoUrl={message.photoUrl}
                 edit={message.edit && { ...toolOf(message.edit.tool), ...message.edit }}

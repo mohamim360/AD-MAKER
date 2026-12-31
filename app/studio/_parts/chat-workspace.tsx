@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChoicePill } from "@/components/ui/choice-pill";
 import { cx } from "@/components/ui/cx";
-import type { Ad, Chat } from "@/lib/data/types";
+import type { Ad, Chat, People } from "@/lib/data/types";
 import {
   editableAd,
   failedAds,
@@ -31,8 +31,11 @@ const views: { id: View; label: string }[] = [
   { id: "preview", label: "Preview" },
 ];
 
+/** `people` are the senders in a team chat, and null in a personal one. */
+type ChatWorkspaceProps = { chat: Chat; people: People | null };
+
 /** The conversation and the preview. Desktop shows both, phones one at a time. */
-export function ChatWorkspace({ chat }: { chat: Chat }) {
+export function ChatWorkspace({ chat, people }: ChatWorkspaceProps) {
   const { messages, offline } = useLiveMessages(chat.messages);
   const [view, setView] = useState<View>("chat");
   // A place and not an id, so a retried ad stays selected.
@@ -123,6 +126,7 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
         <div className="flex-1 max-lg:py-3 lg:-mr-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pt-9.5 lg:pr-7.5 lg:pb-3 lg:pl-3.75">
           <Conversation
             messages={messages}
+            people={people}
             selected={selected}
             onSelect={select}
             offline={offline}

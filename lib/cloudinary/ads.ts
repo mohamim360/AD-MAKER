@@ -2,7 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { type Action, actions } from "@/lib/actions";
 import { edit } from "@/lib/actions/edit";
-import { account, cloudinary, withTimeout } from "./client";
+import { withTimeout } from "@/lib/with-timeout";
+import { account, cloudinary } from "./client";
 
 /*
  * Making ads with Cloudinary's Image Generation. The jobs use three calls:

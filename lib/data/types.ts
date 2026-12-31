@@ -25,6 +25,8 @@ export type Ad = {
 export type Message = {
   id: string;
   author: "user" | "assistant";
+  /** Who sent it, by Clerk id. Null for the studio's answers. */
+  senderId: string | null;
   text: string;
   photoUrl: string | null;
   /** Set when the user asked to change an ad, with a picture of that ad. */
@@ -52,6 +54,12 @@ export type Chat = {
   selectedAdId: string | null;
   messages: Message[];
 };
+
+/** Someone who sent a prompt in a team chat. */
+export type Sender = { name: string; photoUrl: string | null; isYou: boolean };
+
+/** By Clerk id. */
+export type People = Record<string, Sender>;
 
 /** What the user may do. Clerk owns who they are, so there is no name or photo here. */
 export type Account = {

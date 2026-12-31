@@ -1,5 +1,6 @@
 import { UserRound } from "lucide-react";
 import type { ReactNode } from "react";
+import { Avatar } from "./avatar";
 import type { IconType } from "./icons";
 import { ImageTile } from "./image-tile";
 import { Logo } from "./logo";
@@ -7,6 +8,8 @@ import { Pill } from "./pill";
 
 type ChatBubbleProps = {
   author: "user" | "assistant";
+  /** Who sent it, where more than one person can. */
+  sender?: { name: string; photoUrl: string | null; isYou: boolean } | null;
   /** Line breaks are kept. */
   text: string;
   time?: ReactNode;
@@ -16,10 +19,22 @@ type ChatBubbleProps = {
   edit?: { label: string; icon: IconType; sourceUrl: string } | null;
 };
 
-export function ChatBubble({ author, text, time, photoUrl, edit }: ChatBubbleProps) {
+export function ChatBubble({
+  author,
+  sender,
+  text,
+  time,
+  photoUrl,
+  edit,
+}: ChatBubbleProps) {
   return (
     <div className="flex items-start gap-3 lg:gap-3.75">
-      {author === "user" ? (
+      {sender ? (
+        // The name is written next to it, so it isn't read twice.
+        <span aria-hidden>
+          <Avatar name={sender.name} src={sender.photoUrl ?? undefined} size="sm" />
+        </span>
+      ) : author === "user" ? (
         <span className="flex size-10.5 shrink-0 items-center justify-center rounded-pill bg-mint-soft">
           <UserRound role="img" aria-label="You" className="size-6" strokeWidth={1.5} />
         </span>
@@ -29,6 +44,11 @@ export function ChatBubble({ author, text, time, photoUrl, edit }: ChatBubblePro
         </span>
       )}
       <div className="min-w-0 flex-1 rounded-panel border border-line-soft px-4 py-2.5 lg:px-5">
+        {sender && (
+          <p className="mb-1 truncate font-display text-small text-muted">
+            {sender.isYou ? "You" : sender.name}
+          </p>
+        )}
         {photoUrl && (
           <ImageTile
             src={photoUrl}

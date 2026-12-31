@@ -15,6 +15,7 @@ async function EmptyStudio() {
     <NewChat
       key={caller.workspaceId}
       workspaceId={caller.workspaceId}
+      isTeam={caller.workspaceId !== caller.userId}
       maxVariations={maxVariations}
     />
   );
