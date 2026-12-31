@@ -9,7 +9,8 @@
 import "dotenv/config";
 import { z } from "zod";
 import { ADS_FOLDER, ADS_PRESET } from "@/lib/cloudinary/ads";
-import { account, cloudinary, withTimeout } from "@/lib/cloudinary/client";
+import { account, cloudinary } from "@/lib/cloudinary/client";
+import { withTimeout } from "@/lib/with-timeout";
 
 const TIMEOUT_MS = 20_000;
 

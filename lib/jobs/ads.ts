@@ -24,16 +24,16 @@ const CHECK_EVERY_MS = 2_000;
 /** Slower, because these looks count against Cloudinary's hourly limit. */
 const LOOK_EVERY_MS = 10_000;
 
-export async function runAds(userId: string, ids: string[]) {
+export async function runAds(workspaceId: string, ids: string[]) {
   await Promise.all(
     ids.map((id) =>
-      runAd(userId, id).catch((problem) => console.error(`Ad ${id}: the job stopped`, problem)),
+      runAd(workspaceId, id).catch((problem) => console.error(`Ad ${id}: the job stopped`, problem)),
     ),
   );
 }
 
-async function runAd(userId: string, id: string) {
-  const ad = await claimAd(userId, id);
+async function runAd(workspaceId: string, id: string) {
+  const ad = await claimAd(workspaceId, id);
   if (!ad) return;
   const deadline = ad.startedAt.getTime() + DEADLINE_MS;
 
@@ -43,21 +43,21 @@ async function runAd(userId: string, id: string) {
     prompt: promptFor(ad.action, ad.words, ad.position),
     source: ad.source,
   });
-  if (start.state === "failed") return failAd(userId, id, start.reason);
-  if (start.state === "started") await noteTask(userId, id, start.taskId);
+  if (start.state === "failed") return failAd(workspaceId, id, start.reason);
+  if (start.state === "started") await noteTask(workspaceId, id, start.taskId);
 
   const pause = start.state === "started" ? CHECK_EVERY_MS : LOOK_EVERY_MS;
   while (Date.now() + pause < deadline) {
     await wait(pause);
     if (start.state === "started") {
       const progress = await checkAd(id, start.taskId);
-      if (progress.state === "failed") return failAd(userId, id, progress.reason);
+      if (progress.state === "failed") return failAd(workspaceId, id, progress.reason);
       if (progress.state === "working") continue;
     }
     const picture = await look(id);
-    if (picture) return completeAd(userId, id, picture);
+    if (picture) return completeAd(workspaceId, id, picture);
   }
-  await settle(userId, id);
+  await settle(workspaceId, id);
 }
 
 /** The finished picture, or null if it isn't there or Cloudinary can't answer now. */
@@ -71,16 +71,16 @@ async function look(id: string) {
 }
 
 /** The last look. Whatever it finds, the ad is finished. */
-async function settle(userId: string, id: string) {
+async function settle(workspaceId: string, id: string) {
   const picture = await look(id);
-  await (picture ? completeAd(userId, id, picture) : failAd(userId, id, "timeout"));
+  await (picture ? completeAd(workspaceId, id, picture) : failAd(workspaceId, id, "timeout"));
 }
 
 /** Picks up a message's ads after the server stopped. It does nothing while all is well. */
-export async function rescueAds(userId: string, messageId: string) {
-  const { waiting, running } = await abandonedAds(userId, messageId);
+export async function rescueAds(workspaceId: string, messageId: string) {
+  const { waiting, running } = await abandonedAds(workspaceId, messageId);
   await Promise.all([
-    runAds(userId, waiting),
-    ...running.map((id) => settle(userId, id)),
+    runAds(workspaceId, waiting),
+    ...running.map((id) => settle(workspaceId, id)),
   ]);
 }

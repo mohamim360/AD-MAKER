@@ -1,11 +1,20 @@
 "use client";
 
+import { ArrowDown, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
+import { Button } from "@/components/ui/button";
 import { ChoicePill } from "@/components/ui/choice-pill";
 import { cx } from "@/components/ui/cx";
-import type { Ad, Chat } from "@/lib/data/types";
+import type { Ad, Chat, People } from "@/lib/data/types";
 import {
   editableAd,
   failedAds,
@@ -19,11 +28,13 @@ import type { Tool } from "@/lib/studio/limits";
 import { retryAds, selectAd } from "../actions";
 import { Composer } from "./composer";
 import { Conversation } from "./conversation";
+import { Notice } from "./notice";
 import { Preview } from "./preview";
 import { StudioPanel } from "./studio-panel";
 import { StudioPill } from "./studio-pill";
 import { useLiveMessages } from "./use-live-messages";
 import { useSend } from "./use-send";
+import { whenFocused } from "./use-tab";
 
 type View = "chat" | "preview";
 const views: { id: View; label: string }[] = [
@@ -31,9 +42,13 @@ const views: { id: View; label: string }[] = [
   { id: "preview", label: "Preview" },
 ];
 
+/** `people` are the senders in a team chat, and null in a personal one. */
+type ChatWorkspaceProps = { chat: Chat; people: People | null };
+
 /** The conversation and the preview. Desktop shows both, phones one at a time. */
-export function ChatWorkspace({ chat }: { chat: Chat }) {
-  const { messages, offline } = useLiveMessages(chat.messages);
+export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceProps) {
+  const live = useLiveMessages(chat, peopleFromServer, keepPlace);
+  const { messages, people, offline, gone } = live;
   const [view, setView] = useState<View>("chat");
   // A place and not an id, so a retried ad stays selected.
   const [picked, setPicked] = useState<{ messageId: string; index: number } | null>(null);
@@ -44,6 +59,8 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
   const viewName = useId();
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const [hasNews, setHasNews] = useState(false);
   const messageCount = messages.length;
   const router = useRouter();
 
@@ -64,18 +81,55 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
   const canRetryNewest = failedAds(newestAds(messages)).length > 0;
 
   // Phones scroll the page and desktop scrolls the panel. This moves whichever it is.
-  useEffect(() => {
-    if (view === "chat") endRef.current?.scrollIntoView({ block: "end" });
+  function scrollToEnd() {
+    atEnd.current = true;
+    endRef.current?.scrollIntoView({ block: "end" });
+  }
+
+  useLayoutEffect(() => {
+    if (view === "chat") scrollToEnd();
     else window.scrollTo({ top: 0 });
-  }, [view, messageCount, canRetryNewest]);
+  }, [view]);
+
+  // Someone who reads further up stays there. This runs before the end is looked at again.
+  useLayoutEffect(() => {
+    if (atEnd.current) endRef.current?.scrollIntoView({ block: "end" });
+  }, [messageCount, canRetryNewest]);
+
+  useEffect(() => {
+    const end = endRef.current;
+    if (!end) return;
+    const observer = new IntersectionObserver(([{ isIntersecting }]) => {
+      atEnd.current = isIntersecting;
+      if (isIntersecting) setHasNews(false);
+    });
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [gone]);
+
+  /** Runs before a teammate's change is shown, so it doesn't move what is on screen. */
+  function keepPlace(isPrompt: boolean) {
+    // Without a pick the newest ads open by themselves, and those are about to be newer.
+    const message = setOf(selected);
+    if (!picked && selected && message) {
+      setPicked({ messageId: message.id, index: message.ads.indexOf(selected) });
+    }
+    if (isPrompt && !atEnd.current) setHasNews(true);
+  }
 
   // A failed ad gives its credit back, and only the server knows the header's new number.
   const allFinished = ads.every(isFinished);
   const wasMaking = useRef(false);
+  const refresh = useEffectEvent(() => {
+    // It can bring a teammate's prompt along.
+    if (people) keepPlace(false);
+    router.refresh();
+  });
   useEffect(() => {
-    if (wasMaking.current && allFinished) router.refresh();
+    const isDone = wasMaking.current && allFinished;
     wasMaking.current = !allFinished;
-  }, [allFinished, router]);
+    if (isDone) return whenFocused(refresh);
+  }, [allFinished]);
 
   function select(ad: Ad) {
     const message = setOf(ad);
@@ -94,6 +148,16 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
       setView("chat");
     });
     promptRef.current?.focus();
+  }
+
+  if (gone) {
+    return (
+      <Notice title="No chat here" text="This chat isn’t available any more.">
+        <Button variant="action" icon={Plus} href="/studio">
+          New chat
+        </Button>
+      </Notice>
+    );
   }
 
   return (
@@ -123,13 +187,30 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
         <div className="flex-1 max-lg:py-3 lg:-mr-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pt-9.5 lg:pr-7.5 lg:pb-3 lg:pl-3.75">
           <Conversation
             messages={messages}
+            people={people}
             selected={selected}
             onSelect={select}
             offline={offline}
           />
           <div ref={endRef} className="h-3 max-lg:scroll-mb-54" />
         </div>
-        <div className="max-lg:sticky max-lg:bottom-0 max-lg:-mx-4 max-lg:bg-cream max-lg:px-4 max-lg:pt-2 max-lg:pb-4 lg:mt-4 lg:pb-7.75">
+        <div className="max-lg:sticky max-lg:bottom-0 max-lg:-mx-4 max-lg:bg-cream max-lg:px-4 max-lg:pt-2 max-lg:pb-4 lg:relative lg:mt-4 lg:pb-7.75">
+          <div
+            role="status"
+            className="pointer-events-none absolute inset-x-0 bottom-full flex justify-center pb-3"
+          >
+            {hasNews && (
+              <Button
+                variant="mint"
+                size="sm"
+                icon={ArrowDown}
+                onClick={scrollToEnd}
+                className="pointer-events-auto"
+              >
+                New message
+              </Button>
+            )}
+          </div>
           <Composer
             chatId={chat.id}
             source={source && { ad: source, name: sourceName }}
@@ -139,6 +220,7 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
             canResize={selected?.status === "succeeded"}
             promptRef={promptRef}
             onSent={() => {
+              scrollToEnd();
               setPicked(null);
               setTool("edit");
               setView("chat");

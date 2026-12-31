@@ -142,6 +142,7 @@ async function addChat(tx: Tx, userId: string, sample: SampleChat) {
   await Chat.create({
     id: chatId,
     userId,
+    workspaceId: userId,
     title,
     variations,
     createdAt,
@@ -150,6 +151,7 @@ async function addChat(tx: Tx, userId: string, sample: SampleChat) {
   await Asset.create({
     id: photoId,
     userId,
+    workspaceId: userId,
     chatId,
     kind: "upload",
     publicId: `samples/${photoId}/products/${product}`,
@@ -169,6 +171,7 @@ async function addChat(tx: Tx, userId: string, sample: SampleChat) {
       id: messageId,
       chatId,
       userId,
+      workspaceId: userId,
       prompt,
       photoAssetId: withPhoto ? photoId : null,
       requestId,
@@ -181,6 +184,7 @@ async function addChat(tx: Tx, userId: string, sample: SampleChat) {
       await Generation.create({
         id: generationId,
         userId,
+        workspaceId: userId,
         chatId,
         messageId,
         sourceAssetId: photoId,
@@ -198,6 +202,7 @@ async function addChat(tx: Tx, userId: string, sample: SampleChat) {
       await Asset.create({
         id: adId,
         userId,
+        workspaceId: userId,
         chatId,
         kind: "generated",
         parentId: photoId,

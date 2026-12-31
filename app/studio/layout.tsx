@@ -1,23 +1,28 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Header } from "@/components/ui/header";
-import { requireUserId } from "@/lib/auth";
+import { requireCaller } from "@/lib/auth";
 import { getAccount, listChats } from "@/lib/data/chats";
 import { headerLinks } from "@/lib/links";
 import { ChatSidebar } from "./_parts/chat-sidebar";
 import { SidebarFallback } from "./_parts/fallbacks";
+import { SameWorkspace } from "./_parts/same-workspace";
 
 export const metadata: Metadata = { title: "Studio · AdMaker" };
 
 async function AccountHeader() {
-  const userId = await requireUserId();
-  const { credits } = await getAccount(userId);
+  const { credits } = await getAccount(await requireCaller());
   return <Header active="studio" hrefs={headerLinks} credits={credits} />;
 }
 
 async function Chats() {
-  const userId = await requireUserId();
-  return <ChatSidebar chats={await listChats(userId)} />;
+  const caller = await requireCaller();
+  return (
+    <>
+      <SameWorkspace workspaceId={caller.workspaceId} />
+      <ChatSidebar chats={await listChats(caller)} />
+    </>
+  );
 }
 
 export default function StudioLayout({ children }: LayoutProps<"/studio">) {

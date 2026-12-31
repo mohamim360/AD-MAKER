@@ -15,6 +15,7 @@ import { Panel } from "@/components/ui/panel";
 import { PromptBox } from "@/components/ui/prompt-box";
 import { UploadBox } from "@/components/ui/upload-box";
 import type { Ad } from "@/lib/data/types";
+import avatar from "../_photos/avatar.png";
 import perfume from "../_photos/perfume.png";
 import { FieldRow, pinned, Row, State } from "./state-grid";
 
@@ -156,6 +157,42 @@ function ChatStates() {
               text="The glass ring behind the bottle."
               time="10:27"
               edit={{ ...toolOf("remove"), sourceUrl: photo }}
+            />
+          </State>
+          <State label="team, you">
+            <ChatBubble
+              author="user"
+              sender={{ name: "Ada Test", photoUrl: null, isYou: true }}
+              text="Make it brighter."
+              time="10:28"
+            />
+          </State>
+          <State label="team, a teammate with a photo">
+            <ChatBubble
+              author="user"
+              sender={{ name: "Max Test", photoUrl: avatar.src, isYou: false }}
+              text="And a warmer background, please."
+              time="10:29"
+            />
+          </State>
+          <State label="team, a long name">
+            <ChatBubble
+              author="user"
+              sender={{
+                name: "Maximiliana Wolfeschlegelsteinhausen-Bergerdorff",
+                photoUrl: null,
+                isYou: false,
+              }}
+              text="Same again."
+              time="10:30"
+            />
+          </State>
+          <State label="team, no name from Clerk">
+            <ChatBubble
+              author="user"
+              sender={{ name: "Teammate", photoUrl: null, isYou: false }}
+              text="Try the wide one."
+              time="10:31"
             />
           </State>
         </div>

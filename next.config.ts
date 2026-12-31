@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
     process.env.NODE_ENV === "development"
       ? ["dev.tsx", ...pageExtensions]
       : pageExtensions,
+  // Teammates' photos. Everything else comes from Cloudinary, signed and not optimized here.
+  images: { remotePatterns: [new URL("https://img.clerk.com/**")] },
   experimental: {
     agentFeedback: true,
   },

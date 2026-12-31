@@ -52,9 +52,13 @@ model User {
   usage       Usage[]
 }
 
+// On the next four, `workspaceId` is whose it is, a team's Clerk id or the person's own id,
+// and `userId` is the person who did it.
+
 /// One conversation about one product.
 model Chat {
   id              Uuid      @id @onCreate(uuid())
+  workspaceId     String
   userId          String
   title           String
   variations      Int
@@ -69,16 +73,18 @@ model Chat {
   assets        Asset[]      @relation("ChatAssets")
   generations   Generation[]
 
-  @@unique([id, userId])
-  @@index([userId, sort(lastMessageAt, Desc)], where: sql`"deletedAt" IS NULL`, name: "chat_sidebar")
+  @@unique([id, workspaceId])
+  @@index([workspaceId, sort(lastMessageAt, Desc)], where: sql`"deletedAt" IS NULL`, name: "chat_sidebar")
   @@index([deletedAt], where: sql`"deletedAt" IS NOT NULL`, name: "chat_deleted")
   @@check(expression: sql`"variations" IN (2, 3, 4)`, name: "chat_variations")
+  @@check(expression: sql`"workspaceId" = "userId" OR starts_with("workspaceId", 'org_')`, name: "chat_workspace")
 }
 
-/// One thing the user sent.
+/// One thing someone sent.
 model Message {
   id           Uuid     @id @onCreate(uuid())
   chatId       Uuid
+  workspaceId  String
   userId       String
   prompt       String
   photoAssetId Uuid?
@@ -86,18 +92,20 @@ model Message {
   createdAt    DateTime @default(now())
 
   user        User         @relation(fields: [userId], references: [id], index: false)
-  chat        Chat         @relation(fields: [chatId, userId], references: [id, userId], index: false)
+  chat        Chat         @relation(fields: [chatId, workspaceId], references: [id, workspaceId], index: false)
   photo       Asset?       @relation("Photo", fields: [photoAssetId, chatId], references: [id, chatId], index: false)
   generations Generation[]
 
   @@unique([id, chatId])
   @@unique([userId, requestId])
   @@index([chatId, createdAt], name: "message_chat")
+  @@check(expression: sql`"workspaceId" = "userId" OR starts_with("workspaceId", 'org_')`, name: "message_workspace")
 }
 
 /// One picture, either a product photo or a finished ad.
 model Asset {
   id           Uuid      @id @onCreate(uuid())
+  workspaceId  String
   userId       String
   chatId       Uuid
   kind         AssetKind
@@ -113,7 +121,7 @@ model Asset {
   createdAt    DateTime  @default(now())
 
   user       User         @relation(fields: [userId], references: [id], index: false)
-  chat       Chat         @relation("ChatAssets", fields: [chatId, userId], references: [id, userId], index: false)
+  chat       Chat         @relation("ChatAssets", fields: [chatId, workspaceId], references: [id, workspaceId], index: false)
   parent     Asset?       @relation("Versions", fields: [parentId, chatId], references: [id, chatId], index: false)
   generation Generation?  @relation("Result", fields: [generationId], references: [id])
   versions   Asset[]      @relation("Versions")
@@ -124,11 +132,13 @@ model Asset {
   @@unique([id, chatId])
   @@index([chatId, createdAt], name: "asset_chat")
   @@check(expression: sql`("kind" = 'upload' AND "fingerprint" IS NOT NULL AND "parentId" IS NULL AND "generationId" IS NULL AND "headline" IS NULL) OR ("kind" = 'generated' AND "fingerprint" IS NULL AND "parentId" IS NOT NULL AND "generationId" IS NOT NULL)`, name: "asset_kind_fields")
+  @@check(expression: sql`"workspaceId" = "userId" OR starts_with("workspaceId", 'org_')`, name: "asset_workspace")
 }
 
-/// One attempt to make one picture, and what it cost.
+/// One attempt to make one picture, and what it cost. `userId` pays.
 model Generation {
   id             Uuid             @id @onCreate(uuid())
+  workspaceId    String
   userId         String
   chatId         Uuid?
   messageId      Uuid?
@@ -147,7 +157,7 @@ model Generation {
   finishedAt     DateTime?
 
   user    User     @relation(fields: [userId], references: [id], index: false)
-  chat    Chat?    @relation(fields: [chatId, userId], references: [id, userId], index: false)
+  chat    Chat?    @relation(fields: [chatId, workspaceId], references: [id, workspaceId], index: false)
   message Message? @relation(fields: [messageId, chatId], references: [id, chatId], index: false)
   source  Asset?   @relation("Source", fields: [sourceAssetId, chatId], references: [id, chatId], index: false)
   result  Asset?   @relation("Result")
@@ -163,6 +173,7 @@ model Generation {
   @@check(expression: sql`"status" NOT IN ('running', 'succeeded') OR "model" IS NOT NULL`, name: "generation_model")
   @@check(expression: sql`("chatId" IS NULL) = ("messageId" IS NULL) AND ("chatId" IS NULL) = ("sourceAssetId" IS NULL)`, name: "generation_links_together")
   @@check(expression: sql`"chatId" IS NOT NULL OR "status" IN ('succeeded', 'failed')`, name: "generation_receipt_finished")
+  @@check(expression: sql`"workspaceId" = "userId" OR starts_with("workspaceId", 'org_')`, name: "generation_workspace")
 }
 
 /// The credits one user spent in one month.

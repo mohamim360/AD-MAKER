@@ -4,6 +4,8 @@ import { cx } from "./cx";
 type AvatarProps = {
   name: string;
   src?: ImageProps["src"];
+  /** `sm` stands next to a chat bubble. */
+  size?: "sm" | "md";
   className?: string;
 };
 
@@ -15,11 +17,14 @@ function initials(name: string) {
     .join("");
 }
 
-export function Avatar({ name, src, className }: AvatarProps) {
+const sizes = { sm: "size-10.5", md: "size-tile" };
+
+export function Avatar({ name, src, size = "md", className }: AvatarProps) {
   return (
     <span
       className={cx(
-        "relative flex size-tile shrink-0 items-center justify-center overflow-hidden rounded-pill bg-mint font-display text-label uppercase",
+        "relative flex shrink-0 items-center justify-center overflow-hidden rounded-pill bg-mint font-display text-label uppercase",
+        sizes[size],
         className,
       )}
     >

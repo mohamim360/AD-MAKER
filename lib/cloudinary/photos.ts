@@ -2,7 +2,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { PHOTO_MAX_MB } from "@/lib/studio/limits";
-import { account, cloudinary, withTimeout } from "./client";
+import { withTimeout } from "@/lib/with-timeout";
+import { account, cloudinary } from "./client";
 
 /*
  * Product photos. The browser sends the file straight to Cloudinary, so three things

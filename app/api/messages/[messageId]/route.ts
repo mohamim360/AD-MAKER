@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { requireApiUserId } from "@/lib/auth";
+import { requireApiCaller } from "@/lib/auth";
 import { getMessage } from "@/lib/data/chats";
 import { rescueAds } from "@/lib/jobs/ads";
 import { isFinished } from "@/lib/studio/ads";
@@ -13,10 +13,10 @@ export async function GET(
   _request: Request,
   { params }: RouteContext<"/api/messages/[messageId]">,
 ) {
-  const userId = await requireApiUserId();
+  const caller = await requireApiCaller();
   const id = idSchema.safeParse((await params).messageId);
-  const message = id.success ? await getMessage(userId, id.data) : null;
+  const message = id.success ? await getMessage(caller, id.data) : null;
   if (!message) return Response.json({ error: "Not found" }, { status: 404 });
-  if (!message.ads.every(isFinished)) after(() => rescueAds(userId, message.id));
+  if (!message.ads.every(isFinished)) after(() => rescueAds(caller.workspaceId, message.id));
   return Response.json(message, { headers: { "Cache-Control": "no-store" } });
 }

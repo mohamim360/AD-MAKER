@@ -16,6 +16,8 @@ const requestId = z.uuid();
 
 export const startChatSchema = z.object({
   requestId,
+  /** Whose space the page was drawn for. Only compared with the session, never trusted. */
+  workspaceId: z.string().max(100),
   prompt,
   photoId,
   variations: z.literal(VARIATIONS),
@@ -50,6 +52,9 @@ export const deleteChatSchema = z.object({
   /** The chat on screen, which can't stay open once it is deleted. */
   openChatId: idSchema.nullable(),
 });
+
+/** How many attempts the browser knows of, from the address. */
+export const seenSchema = z.coerce.number().int().min(0);
 
 export type StartChatInput = z.infer<typeof startChatSchema>;
 export type GenerateAdsInput = z.infer<typeof generateAdsSchema>;

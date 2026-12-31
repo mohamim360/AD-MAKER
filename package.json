@@ -12,6 +12,7 @@
     "setup:cloudinary": "tsx --conditions=react-server scripts/setup-cloudinary.ts",
     "check:provider": "tsx --conditions=react-server scripts/check-provider.ts",
     "check:credits": "tsx --conditions=react-server scripts/check-credits.ts",
+    "check:teams": "tsx --conditions=react-server scripts/check-teams.ts",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {

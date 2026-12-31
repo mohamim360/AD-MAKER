@@ -25,6 +25,8 @@ export type Ad = {
 export type Message = {
   id: string;
   author: "user" | "assistant";
+  /** Who sent it, by Clerk id. Null for the studio's answers. */
+  senderId: string | null;
   text: string;
   photoUrl: string | null;
   /** Set when the user asked to change an ad, with a picture of that ad. */
@@ -40,16 +42,31 @@ export type ChatSummary = {
   thumbnailUrl: string | null;
   /** ISO date. */
   updatedAt: string;
+  /** The person who started it and the team's admins can delete it. */
+  canDelete: boolean;
 };
 
 export type Chat = {
   id: string;
+  /** Whose it is: a team's Clerk id, or a person's. */
+  workspaceId: string;
   title: string;
   /** How many ads Generate makes in this chat. */
   variations: number;
   selectedAdId: string | null;
   messages: Message[];
+  /** How many times an ad was asked for. Every send and retry raises it, and nothing lowers it. */
+  attempts: number;
 };
+
+/** Someone who sent a prompt in a team chat. */
+export type Sender = { name: string; photoUrl: string | null; isYou: boolean };
+
+/** By Clerk id. */
+export type People = Record<string, Sender>;
+
+/** What changed in a team chat since the browser last asked. */
+export type ChatNews = Pick<Chat, "messages" | "attempts"> & { people: People };
 
 /** What the user may do. Clerk owns who they are, so there is no name or photo here. */
 export type Account = {

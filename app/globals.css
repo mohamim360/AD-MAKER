@@ -1,6 +1,7 @@
 /* Clerk's own styles sit below our utility classes, so ours win. */
 @layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
+@import "@clerk/nextjs/preview/styles.css" layer(clerk);
 
 /*
  * AdMaker design tokens. This file is the only place with raw colors, fonts and radii.
@@ -234,6 +235,32 @@
     mask: --value(--field-icon-*) center / contain no-repeat;
     pointer-events: none;
   }
+}
+
+/*
+ * Clerk's account menu takes no classes of ours, only these variables. Its shadows and
+ * colors come out empty unless the page says which color scheme it has.
+ */
+:root {
+  color-scheme: light;
+  --cl-color-neutral: var(--color-ink);
+  --cl-color-page: var(--color-cream);
+  --cl-color-surface: var(--color-cream);
+  --cl-color-foreground: var(--color-ink);
+  --cl-color-foreground-secondary: var(--color-muted);
+  --cl-color-border: var(--color-line);
+  --cl-color-border-subtle: var(--color-line-soft);
+  --cl-color-brand: var(--color-ink);
+  --cl-color-brand-foreground: var(--color-white);
+  --cl-color-negative: var(--color-danger);
+  --cl-radius-xl: var(--radius-panel);
+  --cl-radius-lg: var(--radius-tile);
+  --cl-text-sm-size: var(--text-body);
+  --cl-text-xs-size: var(--text-small);
+}
+.clerk-menu .cl-switcher-trigger {
+  width: 100%;
+  min-height: 3.5rem;
 }
 
 @layer base {

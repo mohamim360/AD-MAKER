@@ -1,5 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
+import type { Caller } from "@/lib/auth";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/photos";
 import { isTool } from "@/lib/studio/limits";
 import type {
@@ -18,7 +19,8 @@ import type { Account, Ad, Chat, ChatSummary, Message } from "./types";
  * Every read and write the studio makes. The tables and their rules are in
  * `docs/data-model.md`.
  *
- * - `userId` comes first, and someone else's data looks the same as missing data.
+ * - The caller comes first. Chats belong to their `workspaceId`, and data from anywhere else
+ *   looks the same as missing data. Their `userId` is who did it, and who pays.
  * - A message is one row and two bubbles: the user's words, and a reply that is
  *   worked out from the ads and never saved.
  * - An ad's id is its attempt's id, because it needs one before its picture exists.
@@ -27,14 +29,14 @@ import type { Account, Ad, Chat, ChatSummary, Message } from "./types";
  * ahead of the visit.
  */
 
-/** A user's chats that are not deleted. Every query about chats starts here. */
-function chatsOf(userId: string) {
-  return db.orm.public.Chat.where({ userId, deletedAt: null });
+/** The open space's chats that are not deleted. Every query about chats starts here. */
+function chatsOf({ workspaceId }: Caller) {
+  return db.orm.public.Chat.where({ workspaceId, deletedAt: null });
 }
 
-/** A user's messages, with everything their two bubbles show. */
-function messagesOf(userId: string) {
-  return db.orm.public.Message.where({ userId })
+/** The open space's messages, with everything their two bubbles show. */
+function messagesOf({ workspaceId }: Caller) {
+  return db.orm.public.Message.where({ workspaceId })
     .include("photo")
     .include("generations", (attempts) =>
       attempts
@@ -87,6 +89,7 @@ function toReply(row: MessageRow): Message | null {
   return {
     id: row.id,
     author: "assistant",
+    senderId: null,
     text: replyText(attempts[0].action !== "generate", ads),
     photoUrl: null,
     edit: null,
@@ -105,6 +108,7 @@ function toBubbles(row: MessageRow): Message[] {
   const prompt: Message = {
     id: `${row.id}-prompt`,
     author: "user",
+    senderId: row.userId,
     text: row.prompt,
     photoUrl: row.photo && photoUrl(row.photo.publicId),
     edit: toEdit(row.generations),
@@ -115,7 +119,8 @@ function toBubbles(row: MessageRow): Message[] {
   return reply ? [prompt, reply] : [prompt];
 }
 
-export async function getAccount(userId: string): Promise<Account> {
+/** The person's own credits, whichever space is open. */
+export async function getAccount({ userId }: Caller): Promise<Account> {
   await connection();
   const usage = await db.orm.public.Usage.where({
     userId,
@@ -128,9 +133,9 @@ export async function getAccount(userId: string): Promise<Account> {
 }
 
 /** Newest first. */
-export async function listChats(userId: string): Promise<ChatSummary[]> {
+export async function listChats(caller: Caller): Promise<ChatSummary[]> {
   await connection();
-  const chats = await chatsOf(userId)
+  const chats = await chatsOf(caller)
     .orderBy((chat) => chat.lastMessageAt.desc())
     .include("assets", (assets) =>
       assets
@@ -139,38 +144,52 @@ export async function listChats(userId: string): Promise<ChatSummary[]> {
         .limit(1),
     )
     .all();
-  return chats.map(({ id, title, lastMessageAt, assets: [photo] }) => ({
+  return chats.map(({ id, title, userId, lastMessageAt, assets: [photo] }) => ({
     id,
     title,
     thumbnailUrl: photo ? photoUrl(photo.publicId) : null,
     updatedAt: lastMessageAt.toISOString(),
+    canDelete: caller.isAdmin || userId === caller.userId,
   }));
 }
 
-export async function getChat(userId: string, chatId: string): Promise<Chat | null> {
+export async function getChat(caller: Caller, chatId: string): Promise<Chat | null> {
   await connection();
-  const chat = await chatsOf(userId).where({ id: chatId }).include("selectedAsset").first();
+  const chat = await chatsOf(caller).where({ id: chatId }).include("selectedAsset").first();
   if (!chat) return null;
-  const messages = await messagesOf(userId)
+  const messages = await messagesOf(caller)
     .where({ chatId })
     .orderBy((message) => message.createdAt.asc())
     .all();
   return {
     id: chat.id,
+    workspaceId: chat.workspaceId,
     title: chat.title,
     variations: chat.variations,
     selectedAdId: chat.selectedAsset?.generationId ?? null,
     messages: messages.flatMap(toBubbles),
+    attempts: messages.reduce((sum, { generations }) => sum + generations.length, 0),
   };
+}
+
+/** `Chat.attempts` alone, to see if anything is new. Null when the chat is gone. */
+export async function countAttempts(caller: Caller, chatId: string): Promise<number | null> {
+  await connection();
+  const chat = await chatsOf(caller)
+    .where({ id: chatId })
+    .select("id")
+    .include("generations", (attempts) => attempts.count())
+    .first();
+  return chat && chat.generations;
 }
 
 /** The studio's reply to one message, which is the bubble that changes while ads are made. */
 export async function getMessage(
-  userId: string,
+  caller: Caller,
   messageId: string,
 ): Promise<Message | null> {
   await connection();
-  const row = await messagesOf(userId)
+  const row = await messagesOf(caller)
     .where({ id: messageId })
     .where((message) => message.chat.some((chat) => chat.deletedAt.isNull()))
     .first();
@@ -192,17 +211,25 @@ function titleOf(prompt: string) {
 }
 
 /** What a repeated send made the first time. */
-async function earlierSend(userId: string, requestId: string): Promise<Saved | SaveProblem> {
+async function earlierSend(
+  { userId, workspaceId }: Caller,
+  requestId: string,
+): Promise<Saved | SaveProblem> {
   // The photo is saved before the message, so a repeat can fail on either of them.
-  const message = await db.orm.public.Message.where({ userId, requestId }).first();
+  const message = await db.orm.public.Message.where({ userId, workspaceId, requestId }).first();
   return message ? { chatId: message.chatId, adIds: [] } : { problem: "photo used" };
 }
 
 /** The photo that new ads start from: the one just sent, or the chat's newest. */
-async function sourceOf(tx: Tx, userId: string, chatId: string, photo: ConfirmedPhoto | null) {
+async function sourceOf(
+  tx: Tx,
+  { userId, workspaceId }: Caller,
+  chatId: string,
+  photo: ConfirmedPhoto | null,
+) {
   const { Asset } = tx.orm.public;
-  if (photo) return Asset.create({ ...photo, userId, chatId, kind: "upload" });
-  const newest = await Asset.where({ userId, chatId, kind: "upload" })
+  if (photo) return Asset.create({ ...photo, userId, workspaceId, chatId, kind: "upload" });
+  const newest = await Asset.where({ workspaceId, chatId, kind: "upload" })
     .orderBy((asset) => asset.createdAt.desc())
     .first();
   // A sample's picture isn't in Cloudinary, so nothing can be made from it.
@@ -215,13 +242,14 @@ type Send = { chatId: string; prompt: string; requestId: string; variations: num
 /** Saves a photo, the message it came with, and the ads to make. */
 async function addToChat(
   tx: Tx,
-  userId: string,
+  caller: Caller,
   { chatId, prompt, requestId, variations }: Send,
   photo: ConfirmedPhoto | null,
 ): Promise<Saved> {
-  const source = await sourceOf(tx, userId, chatId, photo);
+  const source = await sourceOf(tx, caller, chatId, photo);
   const message = await tx.orm.public.Message.create({
-    userId,
+    userId: caller.userId,
+    workspaceId: caller.workspaceId,
     chatId,
     prompt,
     requestId,
@@ -229,7 +257,7 @@ async function addToChat(
   });
   // A chat made with more variations still works when the user's limit is lower.
   const count = Math.min(variations, UNTIL_BILLING.variations);
-  const adIds = await addAds(tx, userId, {
+  const adIds = await addAds(tx, caller, {
     action: "generate",
     chatId,
     messageId: message.id,
@@ -242,21 +270,22 @@ async function addToChat(
 
 /** A new chat with its first message. The photo must come from `confirmPhoto`. */
 export async function startChat(
-  userId: string,
-  { requestId, prompt, variations }: Omit<StartChatInput, "photoId">,
+  caller: Caller,
+  { requestId, prompt, variations }: Omit<StartChatInput, "photoId" | "workspaceId">,
   photo: ConfirmedPhoto,
 ): Promise<Saved | SaveProblem> {
   return saveOnce(
-    userId,
+    caller.userId,
     async (tx) => {
       const { id: chatId } = await tx.orm.public.Chat.create({
-        userId,
+        userId: caller.userId,
+        workspaceId: caller.workspaceId,
         title: titleOf(prompt),
         variations,
       });
-      return addToChat(tx, userId, { chatId, prompt, requestId, variations }, photo);
+      return addToChat(tx, caller, { chatId, prompt, requestId, variations }, photo);
     },
-    () => earlierSend(userId, requestId),
+    () => earlierSend(caller, requestId),
   );
 }
 
@@ -264,10 +293,10 @@ export async function startChat(
  * Moves a chat to the top of the list and locks it. No ad is open afterwards, so the studio
  * shows the newest ones, which are about to be made.
  */
-async function touchChat(tx: Tx, userId: string, chatId: string) {
+async function touchChat(tx: Tx, { workspaceId }: Caller, chatId: string) {
   const [chat] = await tx.orm.public.Chat.where({
     id: chatId,
-    userId,
+    workspaceId,
     deletedAt: null,
   }).updateAll({ lastMessageAt: new Date(), selectedAssetId: null });
   if (!chat) throw new Refused({ problem: "no chat" });
@@ -276,23 +305,28 @@ async function touchChat(tx: Tx, userId: string, chatId: string) {
 
 /** One more message in a chat, with a new photo or without. */
 export async function addMessage(
-  userId: string,
+  caller: Caller,
   { chatId, prompt, requestId }: Omit<GenerateAdsInput, "photoId">,
   photo: ConfirmedPhoto | null,
 ): Promise<Saved | SaveProblem> {
   return saveOnce(
-    userId,
+    caller.userId,
     async (tx) => {
-      const { variations } = await touchChat(tx, userId, chatId);
-      return addToChat(tx, userId, { chatId, prompt, requestId, variations }, photo);
+      const { variations } = await touchChat(tx, caller, chatId);
+      return addToChat(tx, caller, { chatId, prompt, requestId, variations }, photo);
     },
-    () => earlierSend(userId, requestId),
+    () => earlierSend(caller, requestId),
   );
 }
 
 /** A finished ad of one chat. Fills and upscales are other forms of an ad, so they don't count. */
-async function finishedAd(orm: Tx["orm"], userId: string, chatId: string, adId: string) {
-  const asset = await orm.public.Asset.where({ userId, chatId, generationId: adId })
+async function finishedAd(
+  orm: Tx["orm"],
+  { workspaceId }: Caller,
+  chatId: string,
+  adId: string,
+) {
+  const asset = await orm.public.Asset.where({ workspaceId, chatId, generationId: adId })
     .include("generation")
     .first();
   return asset?.generation?.position == null ? null : asset;
@@ -300,18 +334,24 @@ async function finishedAd(orm: Tx["orm"], userId: string, chatId: string, adId: 
 
 /** Asks for a new version of a finished ad. The ad itself never changes. */
 export async function editAd(
-  userId: string,
+  caller: Caller,
   { chatId, adId, tool, prompt, requestId }: EditAdInput,
 ): Promise<Saved | SaveProblem> {
   return saveOnce(
-    userId,
+    caller.userId,
     async (tx) => {
-      await touchChat(tx, userId, chatId);
-      const source = await finishedAd(tx.orm, userId, chatId, adId);
+      await touchChat(tx, caller, chatId);
+      const source = await finishedAd(tx.orm, caller, chatId, adId);
       if (!source) throw new Refused({ problem: "no ad" });
       if (isSample(source.publicId)) throw new Refused({ problem: "sample ad" });
-      const message = await tx.orm.public.Message.create({ userId, chatId, prompt, requestId });
-      const adIds = await addAds(tx, userId, {
+      const message = await tx.orm.public.Message.create({
+        userId: caller.userId,
+        workspaceId: caller.workspaceId,
+        chatId,
+        prompt,
+        requestId,
+      });
+      const adIds = await addAds(tx, caller, {
         action: tool,
         chatId,
         messageId: message.id,
@@ -321,44 +361,55 @@ export async function editAd(
       });
       return { chatId, adIds };
     },
-    () => earlierSend(userId, requestId),
+    () => earlierSend(caller, requestId),
   );
 }
 
 /** Remembers which finished ad is open. False if it is missing or not finished. */
-export async function selectAd(userId: string, input: SelectAdInput): Promise<boolean> {
+export async function selectAd(caller: Caller, input: SelectAdInput): Promise<boolean> {
   const { chatId, adId } = input;
-  const asset = await finishedAd(db.orm, userId, chatId, adId);
+  const asset = await finishedAd(db.orm, caller, chatId, adId);
   if (!asset) return false;
-  const opened = await chatsOf(userId)
+  const opened = await chatsOf(caller)
     .where({ id: chatId })
     .updateAndCount({ selectedAssetId: asset.id });
   return opened === 1;
 }
 
 /**
- * Hides a chat and gives back the credits of its waiting ads. False if it is missing.
- * Running ads finish first. The files and rows are for the cleanup job.
+ * Hides a chat and gives back the credits of its waiting ads. Only the person who started it
+ * and the team's admins may. False if it is missing or not theirs to delete. Running ads
+ * finish first. The files and rows are for the cleanup job.
  */
-export async function deleteChat(userId: string, chatId: string): Promise<boolean> {
+export async function deleteChat(
+  { userId, workspaceId, isAdmin }: Caller,
+  chatId: string,
+): Promise<boolean> {
   return db.transaction(async (tx) => {
     const { Chat, Generation } = tx.orm.public;
     const now = new Date();
-    const marked = await Chat.where({ id: chatId, userId, deletedAt: null }).updateAndCount({
+    const chat = Chat.where({ id: chatId, workspaceId, deletedAt: null });
+    const marked = await (isAdmin ? chat : chat.where({ userId })).updateAndCount({
       deletedAt: now,
     });
     if (!marked) return false;
 
-    const stopped = await Generation.where({ chatId, userId, status: "queued" }).updateAll({
-      status: "failed",
-      failureReason: "chat_deleted",
-      finishedAt: now,
-    });
-    const refunds = new Map<string, number>();
-    for (const { chargedMonth, cost } of stopped) {
-      refunds.set(chargedMonth, (refunds.get(chargedMonth) ?? 0) + cost);
+    const stopped = await Generation.where({
+      chatId,
+      workspaceId,
+      status: "queued",
+    }).updateAll({ status: "failed", failureReason: "chat_deleted", finishedAt: now });
+    // Each ad's credit goes back to the person who paid. Always in the same order, so two
+    // deletes that refund the same people can't wait for each other.
+    const refunds = new Map<string, { payer: string; month: string; cost: number }>();
+    for (const { userId: payer, chargedMonth: month, cost } of stopped) {
+      const key = `${payer} ${month}`;
+      refunds.set(key, { payer, month, cost: (refunds.get(key)?.cost ?? 0) + cost });
     }
-    for (const [month, cost] of refunds) await refund(tx, userId, month, cost);
+    for (const key of [...refunds.keys()].sort()) {
+      const { payer, month, cost } = refunds.get(key)!;
+      await refund(tx, payer, month, cost);
+    }
     return true;
   });
 }

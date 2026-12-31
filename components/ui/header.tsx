@@ -15,10 +15,12 @@ type HeaderProps = {
   hrefs: Record<(typeof tabs)[number]["id"], string>;
   /** Leave out when signed out. */
   credits?: number;
+  /** Turn off on pages for signed out visitors. */
+  prefetch?: false;
   className?: string;
 };
 
-export function Header({ active, hrefs, credits, className }: HeaderProps) {
+export function Header({ active, hrefs, credits, prefetch, className }: HeaderProps) {
   return (
     <header
       className={cx(
@@ -36,6 +38,7 @@ export function Header({ active, hrefs, credits, className }: HeaderProps) {
             key={tab.id}
             variant="tab"
             href={hrefs[tab.id]}
+            prefetch={prefetch}
             icon={tab.icon}
             active={tab.id === active}
             className="max-lg:px-4"

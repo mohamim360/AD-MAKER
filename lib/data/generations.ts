@@ -1,4 +1,5 @@
 import "server-only";
+import type { Caller } from "@/lib/auth";
 import { type Action, actions } from "@/lib/actions";
 import type { FinishedAd } from "@/lib/cloudinary/ads";
 import type { Position } from "@/lib/studio/limits";
@@ -13,6 +14,9 @@ import { charge, refund, Refused, saveOnce, type SaveProblem } from "./ledger";
  *
  * A status only moves forward: queued, running, then succeeded or failed. Every move names
  * the status it expects, so when two workers try, one changes a row and the other none.
+ *
+ * Jobs have no session, so their functions take the `workspaceId` that the save used. An
+ * attempt's `userId` is who asked for it, and only that person pays or is refunded.
  */
 
 type NewAds = {
@@ -28,7 +32,7 @@ type NewAds = {
 /** Charges for new ads and adds them to the to do list, in the caller's transaction. */
 export async function addAds(
   tx: Tx,
-  userId: string,
+  { userId, workspaceId }: Caller,
   { action, positions, requestId, ...links }: NewAds,
 ): Promise<string[]> {
   const { cost } = actions[action];
@@ -37,6 +41,7 @@ export async function addAds(
     positions.map((position) => ({
       ...links,
       userId,
+      workspaceId,
       position,
       action,
       status: "queued" as const,
@@ -53,14 +58,15 @@ export async function addAds(
  * from the same picture. The failed ones stay as history. When a place was retried already, here or in another tab, nothing is added.
  */
 export async function retryAds(
-  userId: string,
+  caller: Caller,
   { requestId, adIds }: RetryAdsInput,
 ): Promise<{ adIds: string[] } | SaveProblem> {
+  const { workspaceId } = caller;
   return saveOnce(
-    userId,
+    caller.userId,
     async (tx) => {
       const { Chat, Generation } = tx.orm.public;
-      const failed = await Generation.where({ userId, status: "failed" })
+      const failed = await Generation.where({ workspaceId, status: "failed" })
         .where((attempt) => attempt.id.in(adIds))
         .include("source")
         .all();
@@ -72,7 +78,7 @@ export async function retryAds(
         throw new Refused({ problem: "no ad" });
       }
       // Locked, so the chat can't be deleted halfway. It doesn't move up the sidebar.
-      const chat = await Chat.where({ id: chatId, userId, deletedAt: null })
+      const chat = await Chat.where({ id: chatId, workspaceId, deletedAt: null })
         .forNoKeyUpdate()
         .first();
       if (!chat) throw new Refused({ problem: "no ad" });
@@ -80,7 +86,7 @@ export async function retryAds(
 
       const positions = failed.flatMap(({ position }) => position ?? []);
       return {
-        adIds: await addAds(tx, userId, {
+        adIds: await addAds(tx, caller, {
           action,
           chatId,
           messageId,
@@ -100,20 +106,20 @@ function isAction(action: string | undefined): action is Action {
 }
 
 /** queued → running. Null if another worker has it, or it isn't waiting any more. */
-export async function claimAd(userId: string, id: string) {
+export async function claimAd(workspaceId: string, id: string) {
   const { Generation } = db.orm.public;
-  const ad = await Generation.where({ id, userId, status: "queued" })
+  const ad = await Generation.where({ id, workspaceId, status: "queued" })
     .include("message")
     .include("source")
     .first();
   // An attempt's action, words and picture never change, so only the status can be old here.
   if (!ad || !isAction(ad.action)) return null;
   const startedAt = new Date();
-  const claimed = await Generation.where({ id, userId, status: "queued" }).updateAndCount({
-    status: "running",
-    model: actions[ad.action].label,
-    startedAt,
-  });
+  const claimed = await Generation.where({
+    id,
+    workspaceId,
+    status: "queued",
+  }).updateAndCount({ status: "running", model: actions[ad.action].label, startedAt });
   if (!claimed) return null;
   if (!ad.message || !ad.source) throw new Error(`Ad ${id} has no message or picture`);
   return {
@@ -126,29 +132,32 @@ export async function claimAd(userId: string, id: string) {
 }
 
 /** Remembers Cloudinary's name for the task, to look it up with their support. */
-export async function noteTask(userId: string, id: string, providerTaskId: string) {
-  await db.orm.public.Generation.where({ id, userId, status: "running" }).updateAndCount({
-    providerTaskId,
-  });
+export async function noteTask(workspaceId: string, id: string, providerTaskId: string) {
+  await db.orm.public.Generation.where({
+    id,
+    workspaceId,
+    status: "running",
+  }).updateAndCount({ providerTaskId });
 }
 
 /** running → succeeded, together with its picture. False if it was finished already. */
 export async function completeAd(
-  userId: string,
+  workspaceId: string,
   id: string,
   picture: FinishedAd,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     const { Asset, Generation } = tx.orm.public;
-    const [ad] = await Generation.where({ id, userId, status: "running" }).updateAll({
+    const [ad] = await Generation.where({ id, workspaceId, status: "running" }).updateAll({
       status: "succeeded",
       finishedAt: new Date(),
     });
     if (!ad?.chatId || !ad.sourceAssetId) return false;
-    const source = await Asset.where({ id: ad.sourceAssetId, userId }).first();
+    const source = await Asset.where({ id: ad.sourceAssetId, workspaceId }).first();
     await Asset.create({
       ...picture,
-      userId,
+      userId: ad.userId,
+      workspaceId,
       chatId: ad.chatId,
       kind: "generated",
       parentId: ad.sourceAssetId,
@@ -162,18 +171,18 @@ export async function completeAd(
 
 /** running → failed, together with its refund. False if it was finished already. */
 export async function failAd(
-  userId: string,
+  workspaceId: string,
   id: string,
   failureReason: "refused" | "timeout" | "service_error",
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     const [ad] = await tx.orm.public.Generation.where({
       id,
-      userId,
+      workspaceId,
       status: "running",
     }).updateAll({ status: "failed", failureReason, finishedAt: new Date() });
     if (!ad) return false;
-    await refund(tx, userId, ad.chargedMonth, ad.cost);
+    await refund(tx, ad.userId, ad.chargedMonth, ad.cost);
     return true;
   });
 }
@@ -183,8 +192,8 @@ const START_LATE_MS = 30_000;
 const FINISH_LATE_MS = 105_000;
 
 /** A message's ads that no worker is making any more, because the server stopped. */
-export async function abandonedAds(userId: string, messageId: string) {
-  const unfinished = await db.orm.public.Generation.where({ userId, messageId })
+export async function abandonedAds(workspaceId: string, messageId: string) {
+  const unfinished = await db.orm.public.Generation.where({ workspaceId, messageId })
     .where((attempt) => attempt.status.in(["queued", "running"]))
     .include("source")
     .all();

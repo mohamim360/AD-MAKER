@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { z } from "zod";
-import { requireUserId } from "@/lib/auth";
+import { requireCaller, requireUserId } from "@/lib/auth";
 import {
   type ConfirmedPhoto,
   confirmPhoto,
@@ -81,83 +81,87 @@ async function checkPhoto(
  */
 
 export async function startChat(input: StartChatInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = startChatSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  const { photoId, ...message } = parsed.data;
+  const { photoId, workspaceId, ...message } = parsed.data;
+  // Every other action names a chat, and a chat from another space is simply not found.
+  if (workspaceId !== caller.workspaceId) {
+    return { error: "You switched teams in another tab. Reload this page." };
+  }
 
   const [{ maxVariations }, checked] = await Promise.all([
-    chats.getAccount(userId),
-    checkPhoto(userId, photoId),
+    chats.getAccount(caller),
+    checkPhoto(caller.userId, photoId),
   ]);
   if (message.variations > maxVariations) {
     return { error: `Your plan makes up to ${maxVariations} ads at a time.` };
   }
   if ("error" in checked) return checked;
 
-  const saved = await chats.startChat(userId, message, checked.photo);
+  const saved = await chats.startChat(caller, message, checked.photo);
   if ("problem" in saved) return refused(saved);
-  after(() => runAds(userId, saved.adIds));
+  after(() => runAds(caller.workspaceId, saved.adIds));
   refresh();
   redirect(`/studio/${saved.chatId}`);
 }
 
 export async function generateAds(input: GenerateAdsInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = generateAdsSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const { photoId, ...message } = parsed.data;
 
-  const checked = photoId ? await checkPhoto(userId, photoId) : { photo: null };
+  const checked = photoId ? await checkPhoto(caller.userId, photoId) : { photo: null };
   if ("error" in checked) return checked;
 
-  const saved = await chats.addMessage(userId, message, checked.photo);
+  const saved = await chats.addMessage(caller, message, checked.photo);
   if ("problem" in saved) return refused(saved);
-  after(() => runAds(userId, saved.adIds));
+  after(() => runAds(caller.workspaceId, saved.adIds));
   refresh();
   return ok;
 }
 
 /** A new version of a finished ad. */
 export async function editAd(input: EditAdInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = editAdSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
 
-  const saved = await chats.editAd(userId, parsed.data);
+  const saved = await chats.editAd(caller, parsed.data);
   if ("problem" in saved) return refused(saved);
-  after(() => runAds(userId, saved.adIds));
+  after(() => runAds(caller.workspaceId, saved.adIds));
   refresh();
   return ok;
 }
 
 /** New ads in the places of failed ones. */
 export async function retryAds(input: RetryAdsInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = retryAdsSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
 
-  const saved = await generations.retryAds(userId, parsed.data);
+  const saved = await generations.retryAds(caller, parsed.data);
   if ("problem" in saved) return refused(saved);
-  after(() => runAds(userId, saved.adIds));
+  after(() => runAds(caller.workspaceId, saved.adIds));
   refresh();
   return ok;
 }
 
 /** Only remembers the choice, so the page is not rendered again. */
 export async function selectAd(input: SelectAdInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = selectAdSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  await chats.selectAd(userId, parsed.data);
+  await chats.selectAd(caller, parsed.data);
   return ok;
 }
 
 export async function deleteChat(input: DeleteChatInput): Promise<ActionResult> {
-  const userId = await requireUserId();
+  const caller = await requireCaller();
   const parsed = deleteChatSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  await chats.deleteChat(userId, parsed.data.chatId);
+  await chats.deleteChat(caller, parsed.data.chatId);
   refresh();
   if (parsed.data.openChatId === parsed.data.chatId) redirect("/studio");
   return ok;
