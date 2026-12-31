@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ChatBubble } from "@/components/ui/chat-bubble";
 import { cx } from "@/components/ui/cx";
 import type { Ad, Message } from "@/lib/data/types";
-import { isFinished } from "@/lib/studio/ads";
+import { failedAds, isFinished } from "@/lib/studio/ads";
 import { retryAds } from "../actions";
 import { LocalTime } from "./local-time";
 import { useSend } from "./use-send";
@@ -17,12 +17,6 @@ type ConversationProps = {
   onSelect: (messageId: string, index: number) => void;
   offline: boolean;
 };
-
-/** A set's failed ads, once all of its ads are finished. */
-function failedAds({ ads }: Message) {
-  if (!ads.every(isFinished)) return [];
-  return ads.filter((ad) => ad.status === "failed").map((ad) => ad.id);
-}
 
 /** Makes new ads in the places of a set's failed ones. */
 function RetrySet({ adIds }: { adIds: string[] }) {
@@ -54,7 +48,7 @@ export function Conversation({ messages, selected, onSelect, offline }: Conversa
     <>
       <ol className="grid gap-6 lg:gap-8">
         {messages.map((message) => {
-          const failed = failedAds(message);
+          const failed = failedAds(message.ads);
           return (
             <li key={message.id}>
               <ChatBubble
@@ -83,7 +77,7 @@ export function Conversation({ messages, selected, onSelect, offline }: Conversa
                   ))}
                 </div>
               )}
-              {failed.length > 0 && <RetrySet adIds={failed} />}
+              {failed.length > 0 && <RetrySet adIds={failed.map((ad) => ad.id)} />}
             </li>
           );
         })}

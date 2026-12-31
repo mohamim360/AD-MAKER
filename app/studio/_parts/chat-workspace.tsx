@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChoicePill } from "@/components/ui/choice-pill";
 import { cx } from "@/components/ui/cx";
 import type { Chat } from "@/lib/data/types";
-import { isFinished, leadAd, newestAds } from "@/lib/studio/ads";
+import { failedAds, isFinished, leadAd, newestAds } from "@/lib/studio/ads";
 import { defaultFormat } from "@/lib/studio/formats";
 import { retryAds, selectAd } from "../actions";
 import { Composer } from "./composer";
@@ -46,11 +46,14 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
     message.ads.some((ad) => ad === selected),
   );
 
+  // Try again shows up below a set when it fails, so that scrolls to the end too.
+  const canRetryNewest = failedAds(newestAds(messages)).length > 0;
+
   // Phones scroll the page and desktop scrolls the panel. This moves whichever it is.
   useEffect(() => {
     if (view === "chat") endRef.current?.scrollIntoView({ block: "end" });
     else window.scrollTo({ top: 0 });
-  }, [view, messageCount]);
+  }, [view, messageCount, canRetryNewest]);
 
   // A failed ad gives its credit back, and only the server knows the header's new number.
   const allFinished = ads.every(isFinished);
