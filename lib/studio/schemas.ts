@@ -1,13 +1,12 @@
 import { z } from "zod";
-import { PROMPT_MAX, VARIATIONS } from "./limits";
+import { PROMPT_MAX, TOOLS, VARIATIONS } from "./limits";
 
 export const idSchema = z.uuid();
 
-const prompt = z
-  .string()
-  .trim()
-  .min(1, "Describe the ad first.")
-  .max(PROMPT_MAX, `Keep it under ${PROMPT_MAX} characters.`);
+const words = (missing: string) =>
+  z.string().trim().min(1, missing).max(PROMPT_MAX, `Keep it under ${PROMPT_MAX} characters.`);
+
+const prompt = words("Describe the ad first.");
 
 /** Only an id. The server works out the address from the signed in user. */
 const photoId = z.uuid("Add a product photo first.");
@@ -29,6 +28,15 @@ export const generateAdsSchema = z.object({
   photoId: photoId.nullable(),
 });
 
+/** A new version of one finished ad. */
+export const editAdSchema = z.object({
+  requestId,
+  chatId: idSchema,
+  adId: idSchema,
+  tool: z.enum(TOOLS),
+  prompt: words("Describe the change first."),
+});
+
 /** Failed ads of one set. */
 export const retryAdsSchema = z.object({
   requestId,
@@ -45,6 +53,7 @@ export const deleteChatSchema = z.object({
 
 export type StartChatInput = z.infer<typeof startChatSchema>;
 export type GenerateAdsInput = z.infer<typeof generateAdsSchema>;
+export type EditAdInput = z.infer<typeof editAdSchema>;
 export type RetryAdsInput = z.infer<typeof retryAdsSchema>;
 export type SelectAdInput = z.infer<typeof selectAdSchema>;
 export type DeleteChatInput = z.infer<typeof deleteChatSchema>;

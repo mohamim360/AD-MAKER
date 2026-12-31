@@ -1,7 +1,13 @@
 import "server-only";
 import { connection } from "next/server";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/photos";
-import type { GenerateAdsInput, SelectAdInput, StartChatInput } from "@/lib/studio/schemas";
+import { isTool } from "@/lib/studio/limits";
+import type {
+  EditAdInput,
+  GenerateAdsInput,
+  SelectAdInput,
+  StartChatInput,
+} from "@/lib/studio/schemas";
 import { db, type Tx } from "@/prisma/db";
 import { addAds } from "./generations";
 import { adImages, isSample, photoUrl } from "./images";
@@ -31,7 +37,10 @@ function messagesOf(userId: string) {
   return db.orm.public.Message.where({ userId })
     .include("photo")
     .include("generations", (attempts) =>
-      attempts.orderBy((attempt) => attempt.createdAt.asc()).include("result"),
+      attempts
+        .orderBy((attempt) => attempt.createdAt.asc())
+        .include("source")
+        .include("result"),
     );
 }
 
@@ -47,9 +56,11 @@ function placesOf(attempts: Attempt[]) {
   return [...places].sort(([a], [b]) => a - b).map(([, attempt]) => attempt);
 }
 
-function toAd({ id, status, failureReason, result }: Attempt): Ad {
+function toAd({ id, status, failureReason, source, result }: Attempt): Ad {
   return {
     id,
+    // Null for a new ad, because no attempt made the product photo.
+    parentId: source?.generationId ?? null,
     status,
     refused: failureReason === "refused",
     images: result && adImages(result.publicId),
@@ -78,9 +89,16 @@ function toReply(row: MessageRow): Message | null {
     author: "assistant",
     text: replyText(attempts[0].action !== "generate", ads),
     photoUrl: null,
+    edit: null,
     createdAt: row.createdAt.toISOString(),
     ads,
   };
+}
+
+/** What the user asked to change, and a picture of the version they started from. */
+function toEdit([first]: Attempt[]): Message["edit"] {
+  if (!first?.source || !isTool(first.action)) return null;
+  return { tool: first.action, sourceUrl: adImages(first.source.publicId).square.src };
 }
 
 function toBubbles(row: MessageRow): Message[] {
@@ -89,6 +107,7 @@ function toBubbles(row: MessageRow): Message[] {
     author: "user",
     text: row.prompt,
     photoUrl: row.photo && photoUrl(row.photo.publicId),
+    edit: toEdit(row.generations),
     createdAt: row.createdAt.toISOString(),
     ads: [],
   };
@@ -211,6 +230,7 @@ async function addToChat(
   // A chat made with more variations still works when the user's limit is lower.
   const count = Math.min(variations, UNTIL_BILLING.variations);
   const adIds = await addAds(tx, userId, {
+    action: "generate",
     chatId,
     messageId: message.id,
     sourceAssetId: source.id,
@@ -240,6 +260,20 @@ export async function startChat(
   );
 }
 
+/**
+ * Moves a chat to the top of the list and locks it. No ad is open afterwards, so the studio
+ * shows the newest ones, which are about to be made.
+ */
+async function touchChat(tx: Tx, userId: string, chatId: string) {
+  const [chat] = await tx.orm.public.Chat.where({
+    id: chatId,
+    userId,
+    deletedAt: null,
+  }).updateAll({ lastMessageAt: new Date(), selectedAssetId: null });
+  if (!chat) throw new Refused({ problem: "no chat" });
+  return chat;
+}
+
 /** One more message in a chat, with a new photo or without. */
 export async function addMessage(
   userId: string,
@@ -249,14 +283,43 @@ export async function addMessage(
   return saveOnce(
     userId,
     async (tx) => {
-      const [chat] = await tx.orm.public.Chat.where({
-        id: chatId,
-        userId,
-        deletedAt: null,
-      }).updateAll({ lastMessageAt: new Date() });
-      if (!chat) throw new Refused({ problem: "no chat" });
-      const { variations } = chat;
+      const { variations } = await touchChat(tx, userId, chatId);
       return addToChat(tx, userId, { chatId, prompt, requestId, variations }, photo);
+    },
+    () => earlierSend(userId, requestId),
+  );
+}
+
+/** A finished ad of one chat. Fills and upscales are other forms of an ad, so they don't count. */
+async function finishedAd(orm: Tx["orm"], userId: string, chatId: string, adId: string) {
+  const asset = await orm.public.Asset.where({ userId, chatId, generationId: adId })
+    .include("generation")
+    .first();
+  return asset?.generation?.position == null ? null : asset;
+}
+
+/** Asks for a new version of a finished ad. The ad itself never changes. */
+export async function editAd(
+  userId: string,
+  { chatId, adId, tool, prompt, requestId }: EditAdInput,
+): Promise<Saved | SaveProblem> {
+  return saveOnce(
+    userId,
+    async (tx) => {
+      await touchChat(tx, userId, chatId);
+      const source = await finishedAd(tx.orm, userId, chatId, adId);
+      if (!source) throw new Refused({ problem: "no ad" });
+      if (isSample(source.publicId)) throw new Refused({ problem: "sample ad" });
+      const message = await tx.orm.public.Message.create({ userId, chatId, prompt, requestId });
+      const adIds = await addAds(tx, userId, {
+        action: tool,
+        chatId,
+        messageId: message.id,
+        sourceAssetId: source.id,
+        requestId,
+        positions: [1],
+      });
+      return { chatId, adIds };
     },
     () => earlierSend(userId, requestId),
   );
@@ -265,11 +328,8 @@ export async function addMessage(
 /** Remembers which finished ad is open. False if it is missing or not finished. */
 export async function selectAd(userId: string, input: SelectAdInput): Promise<boolean> {
   const { chatId, adId } = input;
-  const asset = await db.orm.public.Asset.where({ userId, chatId, generationId: adId })
-    .include("generation")
-    .first();
-  // Fills and upscales have no place. They are other forms of an ad, and never open on their own.
-  if (!asset || asset.generation?.position == null) return false;
+  const asset = await finishedAd(db.orm, userId, chatId, adId);
+  if (!asset) return false;
   const opened = await chatsOf(userId)
     .where({ id: chatId })
     .updateAndCount({ selectedAssetId: asset.id });

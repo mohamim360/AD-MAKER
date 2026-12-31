@@ -1,11 +1,12 @@
 "use client";
 
 import { Crop, Download, Pencil, RotateCw } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { AdStage, AdTile } from "@/components/ui/ad-tile";
 import { Barcode } from "@/components/ui/barcode";
 import { Button } from "@/components/ui/button";
 import { ChoicePill } from "@/components/ui/choice-pill";
+import { cx } from "@/components/ui/cx";
 import type { Ad, AdFormat } from "@/lib/data/types";
 import { adFormats, defaultFormat } from "@/lib/studio/formats";
 import { StudioPanel } from "./studio-panel";
@@ -20,35 +21,94 @@ const notes = {
 const refusedNote =
   "Cloudinary refused these words or this photo. Try other words. No credit used.";
 
+/** More of these scroll sideways, because they would get too small to tell apart. */
+const TILES_IN_VIEW = 4;
+
 type PreviewProps = {
-  /** The set the selected ad belongs to. */
+  /** The selected ad's versions, or its set until it is edited. */
   ads: Ad[];
+  areVersions?: boolean;
   selected?: Ad;
-  onSelect?: (index: number) => void;
+  onSelect?: (ad: Ad) => void;
   format: AdFormat;
   onFormat?: (format: AdFormat) => void;
   resizing?: boolean;
   onResize?: () => void;
+  /** Missing when there is nothing to edit. */
+  onEdit?: () => void;
   onRetry?: () => void;
   retrying?: boolean;
   error?: string | null;
   className?: string;
 };
 
-function fileName(url: string, index: number, label: string) {
+function fileName(url: string, name: string, label: string) {
   const extension = /\.(png|jpe?g|webp)(?:\?|$)/i.exec(url)?.[1] ?? "png";
-  return `admaker-ad-${index + 1}-${label.replace(":", "x")}.${extension}`;
+  return `admaker-${name.toLowerCase().replace(" ", "-")}-${label.replace(":", "x")}.${extension}`;
 }
 
-/** The large ad, its set, and what can be done with it. */
+/** The ads next to the open one. The open one is always in view. */
+function Tiles({
+  ads,
+  nameOf,
+  selected,
+  onSelect,
+}: Pick<PreviewProps, "ads" | "selected" | "onSelect"> & {
+  nameOf: (index: number) => string;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const scrolls = ads.length > TILES_IN_VIEW;
+  const open = selected ? ads.indexOf(selected) : -1;
+
+  useEffect(() => {
+    const strip = row.current;
+    if (!strip) return;
+    // Only the row moves. `scrollIntoView` would move a phone's whole page as well.
+    const observer = new ResizeObserver(() => {
+      const tile = strip.children[open];
+      if (!(tile instanceof HTMLElement)) return;
+      strip.scrollLeft = tile.offsetLeft - (strip.clientWidth - tile.clientWidth) / 2;
+    });
+    // It runs once now, and again when a phone shows the preview, which has no size until then.
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [open, ads.length]);
+
+  return (
+    <div
+      ref={row}
+      className={cx(
+        "relative flex shrink-0 gap-3.75",
+        // The padding leaves room for the ring of the open tile, which would be cut off.
+        scrolls ? "-mx-2 -my-2 overflow-x-auto p-2" : "justify-center",
+      )}
+    >
+      {ads.map((ad, index) => (
+        <AdTile
+          key={ad.id}
+          status={ad.status}
+          src={ad.images?.square.src}
+          alt={nameOf(index)}
+          selected={ad === selected}
+          onClick={() => onSelect?.(ad)}
+          className={cx("h-26 max-lg:h-24", scrolls ? "w-22 shrink-0" : "max-w-28 min-w-0 flex-1")}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The large ad, its versions or its set, and what can be done with it. */
 export function Preview({
   ads,
+  areVersions = false,
   selected,
   onSelect,
   format: wanted,
   onFormat,
   resizing = false,
   onResize,
+  onEdit,
   onRetry,
   retrying = false,
   error,
@@ -61,6 +121,7 @@ export function Preview({
   const format = images && !images[wanted] ? defaultFormat : wanted;
   const image = images?.[format];
   const index = selected ? ads.indexOf(selected) : 0;
+  const nameOf = (place: number) => `${areVersions ? "Version" : "Ad"} ${place + 1}`;
   const { ratio, label } = adFormats.find((item) => item.id === format) ?? adFormats[0];
 
   return (
@@ -70,7 +131,7 @@ export function Preview({
           <AdStage
             status={status}
             src={image?.src}
-            alt={`Ad ${index + 1}, ${label}`}
+            alt={`${nameOf(index)}, ${label}`}
             ratio={ratio}
             note={selected?.refused ? refusedNote : notes[status]}
             className="aspect-4/5 min-h-0 w-full"
@@ -91,18 +152,13 @@ export function Preview({
         </div>
 
         {ads.length > 1 && (
-          <div className="mt-7 flex shrink-0 justify-center gap-3.75">
-            {ads.map((ad, position) => (
-              <AdTile
-                key={ad.id}
-                status={ad.status}
-                src={ad.images?.square.src}
-                alt={`Ad ${position + 1}`}
-                selected={ad === selected}
-                onClick={() => onSelect?.(position)}
-                className="h-26 max-w-28 min-w-0 flex-1 max-lg:h-24"
-              />
-            ))}
+          <div className={cx("shrink-0", areVersions ? "mt-3" : "mt-7")}>
+            {areVersions && (
+              <p className="mb-3 text-center font-display text-pill-sm text-muted uppercase">
+                {nameOf(index)} of {ads.length}
+              </p>
+            )}
+            <Tiles ads={ads} nameOf={nameOf} selected={selected} onSelect={onSelect} />
           </div>
         )}
 
@@ -111,7 +167,8 @@ export function Preview({
             variant="secondary"
             size="sm"
             icon={Pencil}
-            disabled
+            disabled={!onEdit}
+            onClick={onEdit}
             className="flex-1"
           >
             Edit
@@ -134,7 +191,7 @@ export function Preview({
               size="sm"
               icon={Download}
               href={image.downloadUrl}
-              download={fileName(image.downloadUrl, index, label)}
+              download={fileName(image.downloadUrl, nameOf(index), label)}
               prefetch={false}
               className="flex-[1.3]"
             >

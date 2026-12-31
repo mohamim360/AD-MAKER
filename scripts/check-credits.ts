@@ -8,7 +8,8 @@
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { addMessage, deleteChat, startChat } from "@/lib/data/chats";
+import { TOOLS } from "@/lib/studio/limits";
+import { addMessage, deleteChat, editAd, startChat } from "@/lib/data/chats";
 import {
   abandonedAds,
   claimAd,
@@ -68,6 +69,24 @@ async function halfFailed() {
   await completeAd(chat.user, finished, pictureOf(finished));
   return { ...chat, failed, finished };
 }
+
+/** A chat with one finished ad to edit, and the words for one edit of it. */
+async function finishedAd() {
+  const { user, chatId, adIds: [id] } = await newChat();
+  await claimAd(user, id);
+  await completeAd(user, id, pictureOf(id));
+  const edit = (adId = id, tool: (typeof TOOLS)[number] = "edit") => ({
+    requestId: randomUUID(),
+    chatId,
+    adId,
+    tool,
+    prompt: "Warmer light",
+  });
+  return { user, chatId, id, edit };
+}
+
+const pictureRow = (user: string, id: string) =>
+  Asset.where({ userId: user, generationId: id }).first();
 
 async function used(user: string, when = month) {
   return (await Usage.where({ userId: user, month: when }).first())?.used ?? 0;
@@ -212,6 +231,88 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
     const running = claims.filter(Boolean).length;
     return [(await used(user)) === running, `${running} running, ${await used(user)} used`];
   }],
+  ["Each tool makes one version for 1 credit, from the ad that was open", async () => {
+    const { user, chatId, id, edit } = await finishedAd();
+    const source = await pictureRow(user, id);
+    await Chat.where({ id: chatId, userId: user }).updateAndCount({ selectedAssetId: source?.id });
+    const found: string[] = [];
+    for (const tool of TOOLS) {
+      const { adIds: [version, ...more] } = made(await editAd(user, edit(id, tool)));
+      const job = await claimAd(user, version);
+      if (!more.length && job?.action === tool && job.source.publicId === source?.publicId) found.push(tool);
+    }
+    const chat = await Chat.where({ id: chatId, userId: user }).first();
+    return [found.length === 3 && chat?.selectedAssetId === null && (await used(user)) === 5, `${found.join(", ")}, ${await used(user)} used`];
+  }],
+  ["A double click on an edit makes one version", async () => {
+    const { user, edit } = await finishedAd();
+    const send = edit();
+    const answers = await Promise.all([1, 2, 3].map(() => editAd(user, send)));
+    const started = answers.flatMap((answer) => made(answer).adIds).length;
+    return [started === 1 && (await used(user)) === 3, `${started} started, ${await used(user)} used`];
+  }],
+  ["Versions form a tree, and keep the headline", async () => {
+    const { user, id, edit } = await finishedAd();
+    await Asset.where({ userId: user, generationId: id }).updateAndCount({ headline: "Bloom" });
+    const finish = async (from: string) => {
+      const { adIds: [version] } = made(await editAd(user, edit(from)));
+      await claimAd(user, version);
+      await completeAd(user, version, pictureOf(version));
+      return version;
+    };
+    const second = await finish(id);
+    const third = await finish(second);
+    // Back to the first one, which starts another branch.
+    const branch = await finish(id);
+    const rows = await Promise.all([id, second, third, branch].map((ad) => pictureRow(user, ad)));
+    const [a, b, c, d] = rows;
+    const linked = b?.parentId === a?.id && c?.parentId === b?.id && d?.parentId === a?.id;
+    const kept = rows.every((row) => row?.headline === "Bloom");
+    return [linked && kept, `${linked ? "linked" : "not linked"}, headline ${kept ? "kept" : "lost"}`];
+  }],
+  ["Two edits of one ad at once make two versions", async () => {
+    const { user, edit } = await finishedAd();
+    const answers = await Promise.all([edit(), edit()].map((send) => editAd(user, send)));
+    const started = answers.flatMap((answer) => made(answer).adIds).length;
+    return [started === 2 && (await used(user)) === 4, `${started} started, ${await used(user)} used`];
+  }],
+  ["A failed edit gives its credit back, and Try again keeps its tool and picture", async () => {
+    const { user, id, edit } = await finishedAd();
+    const { adIds: [failed] } = made(await editAd(user, edit(id, "remove")));
+    await claimAd(user, failed);
+    await failAd(user, failed, "service_error");
+    const after = await used(user);
+    const { adIds: [again] } = made(await retryAds(user, { requestId: randomUUID(), adIds: [failed] }));
+    const job = await claimAd(user, again);
+    const same = job?.action === "remove" && job.source.publicId === `generations/${id}` && job.words === "Warmer light";
+    return [after === 2 && same && (await used(user)) === 3, `${after} used after the refund, then ${job?.action} for ${await used(user)}`];
+  }],
+  ["Only a finished ad of this user and this chat can be edited", async () => {
+    const { user, id, edit } = await finishedAd();
+    const other = await finishedAd();
+    const elsewhere = await newChat(user);
+    const [waiting] = elsewhere.adIds;
+    const answers = await Promise.all([
+      editAd(other.user, edit()),
+      editAd(other.user, other.edit(id)),
+      editAd(user, { ...edit(), chatId: elsewhere.chatId }),
+      editAd(user, { ...edit(waiting), chatId: elsewhere.chatId }),
+      editAd(user, edit(randomUUID())),
+    ]);
+    const found = answers.map((answer) => ("problem" in answer ? answer.problem : "allowed")).join(", ");
+    return [found === "no chat, no ad, no ad, no ad, no ad" && (await used(user)) === 4 && (await used(other.user)) === 2, found];
+  }],
+  ["An edit without credits, or of a sample, saves nothing", async () => {
+    const { user, edit } = await finishedAd();
+    await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits });
+    const poor = await editAd(user, edit());
+    await Usage.where({ userId: user, month }).updateAndCount({ used: 2 });
+    await Asset.where({ userId: user, kind: "generated" }).updateAndCount({ publicId: `samples/${randomUUID()}/ads/x` });
+    const sample = await editAd(user, edit());
+    const found = [poor, sample].map((answer) => ("problem" in answer ? answer.problem : "allowed")).join(", ");
+    const messages = (await Message.where({ userId: user }).all()).length;
+    return [found === "no credits, sample ad" && messages === 1 && (await used(user)) === 2, `${found}, ${messages} message`];
+  }],
   ["A sample's stock picture starts nothing", async () => {
     const { user, chatId } = await newChat();
     await Asset.where({ userId: user }).updateAndCount({ publicId: `samples/${randomUUID()}/products/x` });
@@ -260,7 +361,11 @@ async function cleanUp() {
     await Chat.where({ userId }).updateAndCount({ selectedAssetId: null });
     await Generation.where({ userId }).updateAndCount({ chatId: null, messageId: null, sourceAssetId: null });
     await Message.where({ userId }).deleteAndCount();
-    await Asset.where({ userId, kind: "generated" }).deleteAndCount();
+    // Newest first, because a version points at the one it came from.
+    const versions = await Asset.where({ userId, kind: "generated" })
+      .orderBy((asset) => asset.createdAt.desc())
+      .all();
+    for (const { id } of versions) await Asset.where({ id, userId }).deleteAndCount();
     await Asset.where({ userId }).deleteAndCount();
     await Chat.where({ userId }).deleteAndCount();
     await Generation.where({ userId }).deleteAndCount();

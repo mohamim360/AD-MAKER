@@ -18,6 +18,8 @@ import { runAds } from "@/lib/jobs/ads";
 import {
   type DeleteChatInput,
   deleteChatSchema,
+  type EditAdInput,
+  editAdSchema,
   type GenerateAdsInput,
   generateAdsSchema,
   type RetryAdsInput,
@@ -40,6 +42,7 @@ const problems = {
   "no chat": "We can’t find that chat.",
   "no photo": "This sample has no photo to work from. Add your own product photo.",
   "no ad": "We can’t find that ad.",
+  "sample ad": "This is a sample picture. Make an ad from your own photo to edit it.",
   "photo used": "That photo is already in a chat. Add it again.",
   "account deleted": "This account was deleted.",
 };
@@ -73,7 +76,7 @@ async function checkPhoto(
 }
 
 /*
- * The next three save and charge first. The ads are made after the answer is sent, and the
+ * The next four save and charge first. The ads are made after the answer is sent, and the
  * studio asks about them until they are finished.
  */
 
@@ -109,6 +112,19 @@ export async function generateAds(input: GenerateAdsInput): Promise<ActionResult
   if ("error" in checked) return checked;
 
   const saved = await chats.addMessage(userId, message, checked.photo);
+  if ("problem" in saved) return refused(saved);
+  after(() => runAds(userId, saved.adIds));
+  refresh();
+  return ok;
+}
+
+/** A new version of a finished ad. */
+export async function editAd(input: EditAdInput): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = editAdSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+
+  const saved = await chats.editAd(userId, parsed.data);
   if ("problem" in saved) return refused(saved);
   after(() => runAds(userId, saved.adIds));
   refresh();

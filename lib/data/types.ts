@@ -1,3 +1,5 @@
+import type { Tool } from "@/lib/studio/limits";
+
 /** The shapes the studio is built on. Components import data types only from here. */
 
 export type AdStatus = "queued" | "running" | "succeeded" | "failed";
@@ -11,6 +13,8 @@ export type AdImages = { square: AdImage; portrait: AdImage; wide: AdImage | nul
 
 export type Ad = {
   id: string;
+  /** The ad this is a new version of, or null for an ad made from a photo. */
+  parentId: string | null;
   status: AdStatus;
   /** It failed because of its words or its photo, so the same again would fail too. */
   refused: boolean;
@@ -23,6 +27,8 @@ export type Message = {
   author: "user" | "assistant";
   text: string;
   photoUrl: string | null;
+  /** Set when the user asked to change an ad, with a picture of that ad. */
+  edit: { tool: Tool; sourceUrl: string } | null;
   /** ISO date. */
   createdAt: string;
   ads: Ad[];

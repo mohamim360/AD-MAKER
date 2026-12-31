@@ -9,12 +9,13 @@ import type { Ad, Message } from "@/lib/data/types";
 import { failedAds, isFinished } from "@/lib/studio/ads";
 import { retryAds } from "../actions";
 import { LocalTime } from "./local-time";
+import { toolOf } from "./tools";
 import { useSend } from "./use-send";
 
 type ConversationProps = {
   messages: Message[];
   selected?: Ad;
-  onSelect: (messageId: string, index: number) => void;
+  onSelect: (ad: Ad) => void;
   offline: boolean;
 };
 
@@ -55,6 +56,7 @@ export function Conversation({ messages, selected, onSelect, offline }: Conversa
                 author={message.author}
                 text={message.text}
                 photoUrl={message.photoUrl}
+                edit={message.edit && { ...toolOf(message.edit.tool), ...message.edit }}
                 time={<LocalTime iso={message.createdAt} show="time" />}
               />
               {message.ads.length > 0 && (
@@ -69,9 +71,9 @@ export function Conversation({ messages, selected, onSelect, offline }: Conversa
                       key={ad.id}
                       status={ad.status}
                       src={ad.images?.square.src}
-                      alt={`Ad ${index + 1}`}
+                      alt={ad.parentId ? "New version" : `Ad ${index + 1}`}
                       selected={ad === selected}
-                      onClick={() => onSelect(message.id, index)}
+                      onClick={() => onSelect(ad)}
                       className="h-37 max-lg:h-32"
                     />
                   ))}

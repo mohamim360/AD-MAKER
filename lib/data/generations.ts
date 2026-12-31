@@ -1,5 +1,5 @@
 import "server-only";
-import { generate } from "@/lib/actions/generate";
+import { type Action, actions } from "@/lib/actions";
 import type { FinishedAd } from "@/lib/cloudinary/ads";
 import type { Position } from "@/lib/studio/limits";
 import type { RetryAdsInput } from "@/lib/studio/schemas";
@@ -16,8 +16,10 @@ import { charge, refund, Refused, saveOnce, type SaveProblem } from "./ledger";
  */
 
 type NewAds = {
+  action: Action;
   chatId: string;
   messageId: string;
+  /** The product photo, or the ad that is edited. */
   sourceAssetId: string;
   requestId: string;
   positions: number[];
@@ -27,17 +29,18 @@ type NewAds = {
 export async function addAds(
   tx: Tx,
   userId: string,
-  { positions, requestId, ...links }: NewAds,
+  { action, positions, requestId, ...links }: NewAds,
 ): Promise<string[]> {
-  const chargedMonth = await charge(tx, userId, positions.length * generate.cost);
+  const { cost } = actions[action];
+  const chargedMonth = await charge(tx, userId, positions.length * cost);
   const ads = await tx.orm.public.Generation.createAll(
     positions.map((position) => ({
       ...links,
       userId,
       position,
-      action: "generate" as const,
+      action,
       status: "queued" as const,
-      cost: generate.cost,
+      cost,
       chargedMonth,
       idempotencyKey: `${requestId}:${position}`,
     })),
@@ -46,8 +49,8 @@ export async function addAds(
 }
 
 /**
- * Makes new ads in the places of failed ones, all from one message. The failed ones stay as
- * history. When a place was retried already, here or in another tab, nothing is added.
+ * Makes new ads in the places of failed ones, all from one message, with the same action and
+ * from the same picture. The failed ones stay as history. When a place was retried already, here or in another tab, nothing is added.
  */
 export async function retryAds(
   userId: string,
@@ -57,14 +60,15 @@ export async function retryAds(
     userId,
     async (tx) => {
       const { Chat, Generation } = tx.orm.public;
-      const failed = await Generation.where({ userId, status: "failed", action: "generate" })
+      const failed = await Generation.where({ userId, status: "failed" })
         .where((attempt) => attempt.id.in(adIds))
         .include("source")
         .all();
       const [first] = failed;
-      const { chatId, messageId, source } = first ?? {};
+      const { action, chatId, messageId, source } = first ?? {};
       const sameSet = failed.every((attempt) => attempt.messageId === messageId);
-      if (failed.length !== new Set(adIds).size || !sameSet || !chatId || !messageId || !source) {
+      const complete = sameSet && failed.length === new Set(adIds).size;
+      if (!complete || !isAction(action) || !chatId || !messageId || !source) {
         throw new Refused({ problem: "no ad" });
       }
       // Locked, so the chat can't be deleted halfway. It doesn't move up the sidebar.
@@ -77,6 +81,7 @@ export async function retryAds(
       const positions = failed.flatMap(({ position }) => position ?? []);
       return {
         adIds: await addAds(tx, userId, {
+          action,
           chatId,
           messageId,
           sourceAssetId: source.id,
@@ -89,26 +94,34 @@ export async function retryAds(
   );
 }
 
+/** Fills and upscales are other forms of an ad, and these jobs don't make them. */
+function isAction(action: string | undefined): action is Action {
+  return action !== undefined && action in actions;
+}
+
 /** queued → running. Null if another worker has it, or it isn't waiting any more. */
 export async function claimAd(userId: string, id: string) {
   const { Generation } = db.orm.public;
-  const startedAt = new Date();
-  const claimed = await Generation.where({ id, userId, status: "queued" }).updateAndCount({
-    status: "running",
-    model: generate.label,
-    startedAt,
-  });
-  if (!claimed) return null;
-  const ad = await Generation.where({ id, userId })
+  const ad = await Generation.where({ id, userId, status: "queued" })
     .include("message")
     .include("source")
     .first();
-  if (!ad?.message || !ad.source) throw new Error(`Ad ${id} has no message or photo`);
+  // An attempt's action, words and picture never change, so only the status can be old here.
+  if (!ad || !isAction(ad.action)) return null;
+  const startedAt = new Date();
+  const claimed = await Generation.where({ id, userId, status: "queued" }).updateAndCount({
+    status: "running",
+    model: actions[ad.action].label,
+    startedAt,
+  });
+  if (!claimed) return null;
+  if (!ad.message || !ad.source) throw new Error(`Ad ${id} has no message or picture`);
   return {
     startedAt,
+    action: ad.action,
     position: ad.position as Position,
-    brief: ad.message.prompt,
-    photoCloudinaryId: ad.source.cloudinaryId,
+    words: ad.message.prompt,
+    source: { publicId: ad.source.publicId, cloudinaryId: ad.source.cloudinaryId },
   };
 }
 
@@ -131,13 +144,16 @@ export async function completeAd(
       status: "succeeded",
       finishedAt: new Date(),
     });
-    if (!ad?.chatId) return false;
+    if (!ad?.chatId || !ad.sourceAssetId) return false;
+    const source = await Asset.where({ id: ad.sourceAssetId, userId }).first();
     await Asset.create({
       ...picture,
       userId,
       chatId: ad.chatId,
       kind: "generated",
       parentId: ad.sourceAssetId,
+      // A new version keeps the headline. A photo has none.
+      headline: source?.headline ?? null,
       generationId: id,
     });
     return true;

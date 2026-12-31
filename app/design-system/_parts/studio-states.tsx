@@ -2,6 +2,8 @@
 
 import { Plus, RotateCw, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Preview } from "@/app/studio/_parts/preview";
+import { toolOf, tools } from "@/app/studio/_parts/tools";
 import { AdStage, AdTile } from "@/components/ui/ad-tile";
 import { Button } from "@/components/ui/button";
 import { ChatBubble } from "@/components/ui/chat-bubble";
@@ -12,6 +14,7 @@ import { Menu } from "@/components/ui/menu";
 import { Panel } from "@/components/ui/panel";
 import { PromptBox } from "@/components/ui/prompt-box";
 import { UploadBox } from "@/components/ui/upload-box";
+import type { Ad } from "@/lib/data/types";
 import perfume from "../_photos/perfume.png";
 import { FieldRow, pinned, Row, State } from "./state-grid";
 
@@ -147,6 +150,14 @@ function ChatStates() {
               photoUrl={photo}
             />
           </State>
+          <State label="user, with an edit">
+            <ChatBubble
+              author="user"
+              text="The glass ring behind the bottle."
+              time="10:27"
+              edit={{ ...toolOf("remove"), sourceUrl: photo }}
+            />
+          </State>
         </div>
       </Panel>
       <Panel title="Chat row">
@@ -179,6 +190,57 @@ function ChatStates() {
         </FieldRow>
       </Panel>
     </>
+  );
+}
+
+function ToolStates() {
+  return (
+    <Panel title="Edit tools">
+      <Row>
+        {tools.map(({ id, label, icon }) => (
+          <State key={id} label={`${id}, active`}>
+            <Button variant="mint" size="sm" icon={icon} aria-pressed>
+              {label}
+            </Button>
+          </State>
+        ))}
+        {tools.map(({ id, label, icon }) => (
+          <State key={id} label={`${id}, no ad to edit`}>
+            <Button variant="secondary" size="sm" icon={icon} disabled>
+              {label}
+            </Button>
+          </State>
+        ))}
+      </Row>
+    </Panel>
+  );
+}
+
+const versions = (count: number): Ad[] =>
+  Array.from({ length: count }, (_, index) => {
+    const image = { src: photo, downloadUrl: photo };
+    return {
+      id: String(index),
+      parentId: index ? "0" : null,
+      status: "succeeded",
+      refused: false,
+      images: { square: image, portrait: image, wide: null },
+    };
+  });
+
+function VersionStates() {
+  const [four, six] = [versions(4), versions(6)];
+  return (
+    <Panel title="Versions of an ad">
+      <div className="mt-5 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <State label="four, the third is open">
+          <Preview ads={four} areVersions selected={four[2]} format="portrait" onEdit={nothing} />
+        </State>
+        <State label="six, the last is open">
+          <Preview ads={six} areVersions selected={six[5]} format="portrait" onEdit={nothing} />
+        </State>
+      </div>
+    </Panel>
   );
 }
 
@@ -280,6 +342,8 @@ export function StudioStates() {
     <>
       <AdStates />
       <ChatStates />
+      <ToolStates />
+      <VersionStates />
       <PromptStates />
       <UploadStates />
       <OverlayStates />
