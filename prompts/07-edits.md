@@ -24,8 +24,8 @@ A signed in user opens a finished ad, picks Edit, Background or Remove, and says
 
 Answered in the question panel:
 
-- Decision: Background and Remove use **Cloudinary's own effects**, `e_gen_background_replace` and `e_gen_remove`, because they change only what was asked and leave the product alone. They use the normal plan credits (0.23 and 0.05 of 25 a month) and not the scarce image credits (6 of 50 for one Flare picture).
-- Decision: the **Edit model is picked after a comparison** in step 1. `muse-image-edit` is described as "precise edits that change only what you ask, coherent across turns" and cost 1 image credit in Cloudinary's example. `gpt-image-2.5-flare-edit` is proven here and costs 6. The user sees both pictures and chooses.
+- Decision: **Edit, Background and Remove all use `muse-image-edit`**, chosen by the user after step 1. It costs 1 image credit where Flare costs 6, and it changed only what was asked. The first choice was Cloudinary's own effects for Background and Remove, but they deleted or cut the product in 4 of 5 tests (see "What step 1 found").
+- Decision: **the ad is padded to 3:4 before Muse gets it, and always cropped back to 4:5**, because Muse can't make 4:5 and stretched the bottle by 2 to 4% without the bars.
 - Decision: **every drawn button stays**, and Background and Remove join the row, which wraps to two lines.
 - Decision: once an ad has edits, the tiles under the preview show **its versions, oldest first**. Until then they show its set, as today.
 
@@ -37,14 +37,14 @@ Defaults picked:
 - Decision: while the open ad is still being made, the three pills and the arrow are off, because there is no picture to edit yet. Generate still works.
 - Decision: when the open ad is an edit that failed, the pills work on the version it came from, so other words can be tried at once.
 - Decision: a new product photo in the box still means a new set, so it turns the three pills off.
-- Decision: Remove takes several things with commas between them, removes every match, and takes their shadows too. "The petals" should not leave half of them.
-- Decision: only letters, numbers, spaces and `. ' -` reach the two effects. `; : , / ( )` are commands in Cloudinary's syntax, and could otherwise add paid effects or another picture. Commas in Remove are split first.
+- Decision: Background keeps the product and replaces everything else, because that is what the word means in an ad.
+- Decision: Remove is told to change nothing when the thing isn't there, and never to take the product unless the words name it.
 - Decision: versions get no saved number. "Version 3 of 4" is counted from the tree on each read, as the data model says.
 
 ## Context
 
 - Skills: `cloudinary-transformations` and `cloudinary-docs` 1.2.0, `cloudinary-upload` 1.0.3, `prisma-8`.
-- Docs, all under https://cloudinary.com/documentation/: `image_generation_addon`, `generative_background_replace`, `generative_remove`, `eager_and_incoming_transformations`, `transformation_counts`, `image_upload_api_reference_upload`.
+- Docs, all under https://cloudinary.com/documentation/: `image_generation_addon`, `generative_background_replace`, `generative_remove`, `eager_and_incoming_transformations`, `transformation_counts`, `image_upload_api_reference_upload`, and the API description behind `image_generation_api_reference`.
 - Repo: `docs/data-model.md`, `prisma/contract.prisma`, `lib/**`, `app/studio/**`, `components/ui/**`, `scripts/check-*.ts`, plans 02, 05 and 06, and `prompt-assets/admuse-studio.png`.
 
 Facts:
@@ -52,15 +52,26 @@ Facts:
 | Fact | From |
 |---|---|
 | The tables already allow this: `edit`, `background` and `remove` are actions, `parentId` links versions, and an edit has position 1 | the contract |
-| Both effects can run while a picture is uploaded, and the result is stored as the original | docs |
-| Such an upload can answer 420 `pending` until the picture is ready. 420 also means too many requests | docs and skill |
-| Remove works only on pictures without transparency, and may miss very small or very large things | docs |
-| A blurred result means Cloudinary's safety check stepped in. There is no error | docs |
-| Background replace is in beta | docs |
 | Used this month: 24 of 50 image credits, 0.36 of 25 plan credits | the account, 31 December 2026 |
 | A photo id that doesn't exist answers `MG_00706` even for a model name that doesn't exist. So it proves nothing about a model or a size, and plan 06 was wrong to read it that way | tested, free |
 
-Not known until step 1: whether Muse makes exactly 1024 × 1280, what Remove does when the thing isn't in the picture, how long the effects take, and how the errors look.
+### What step 1 found
+
+Tested on 31 December 2026 with one stock perfume ad, 9 image credits and 0.46 plan credits. All test files are deleted.
+
+| Test | Result |
+|---|---|
+| Effect, remove "the glass ring", with and without extra settings | **deleted the bottle** and kept the ring, both times |
+| Effect, remove "a red bicycle" (there is none) | deleted the bottle once, swapped a flower once. No error |
+| Effect, new background | **cut a piece out of the bottle** where a petal overlapped it |
+| Muse, "warmer light, and peonies instead of lilies", asked for 1024 × 1280 | right, 22 s, 1 credit, but 1344 × 1792 (3:4) and the bottle 2 to 4% too tall |
+| Muse with padding, remove the glass ring | only the ring is gone, 18 s, shape within 1% |
+| Muse with padding, new background | bottle whole, 29 s, shape within 1%. It kept the flowers and some water, so the instructions must say to replace everything but the product |
+| Flare, the same edit as Muse | right, 28 s, 6 credits, exact size |
+| Where the bars end in a 1344 × 1792 result | rows 54 and 1737. The 4:5 crop takes rows 56 to 1735 |
+| Muse with a source address that can't be read | the start is accepted, then the task fails without a code or a reason. Free, and `checkAd` already answers `service_error` |
+
+Only the 1:1, 16:9, 9:16, 4:3 and 3:4 shapes work on every model.
 
 ## Design
 
@@ -79,31 +90,21 @@ photo ─┬─ ad 1 ─┬─ "make it warmer" ── "remove the glass"
 2. [transaction] Lock the user → move the chat up and empty its open ad → find the open ad's picture by user, chat and ad id → save the message → charge 1 with one conditional update → add one `queued` row. Any refusal undoes all of it.
 3. `after()` starts the job, then `refresh()`. The chat shows the new version as Waiting and opens it.
 
-**Flow (the job):** claim, start, wait, save, as in plan 06. Only the start differs:
-
-- **Edit** [network call] uses the same Image Generation call as Generate. Image [1] is the open ad and not the photo.
-- **Background and Remove** [network call] upload the open ad's signed address as a new picture, with the effect in `transformation`. The answer is the finished picture, so there is no task to ask about.
+**Flow (the job):** claim, start, ask every 2 s, make private, save, exactly as in plan 06. Only the start differs. An edit sends a signed address of the open ad, cropped to 4:5 and padded to 3:4, and asks Muse for 3:4:
 
 ```ts
-cloudinary.uploader.upload(signedOriginalUrl(source.publicId), {
-  public_id: `generations/${id}`, // known before the start, so a lost answer can be found
-  type: "authenticated",          // private from the first second
-  resource_type: "image",
-  asset_folder: "generations",
-  overwrite: false,
+{
+  prompt, // our rules for the tool, and then the user's words
+  reference_images: [{ source_type: "url", url: paddedAdUrl(source.publicId) }],
+  model: { id: "muse-image-edit" },
+  image_size: { aspect_ratio: "3:4", resolution: "1K" },
   format: "png",
-  transformation: [{ effect: "gen_remove:prompt_the glass;multiple_true;remove-shadow_true" }],
-});
+  target: { target_type: "managed_asset", public_id: `generations/${id}`, upload_preset: "admaker_ads" },
+  async: true,
+}
 ```
 
-**What each answer to that upload means** (step 1 checks the 400 lines, and this table is corrected if they differ):
-
-| Answer | What we do |
-|---|---|
-| 200 with the picture | succeeded |
-| 400 about the words or a thing that isn't there | failed, `refused` |
-| 400 because the source can't be read, 401, 403, 429 | failed, `service_error` |
-| 420, 5xx, no answer in 60 s, or an answer we can't read | unknown, so look at its address every 10 s until 90 s after the claim |
+The stored picture keeps its bars. Nobody sees them, because every address the browser gets is already a 1:1 or 4:5 crop from the middle, and the next edit crops first as well. Anything built later on an ad's file (the fill, upscaling) must do the same.
 
 **Flow (go back):** picking a version calls `selectAd`, which exists. It only moves `Chat.selectedAssetId`. The next edit starts from that one and makes a new branch.
 
@@ -116,22 +117,23 @@ cloudinary.uploader.upload(signedOriginalUrl(source.publicId), {
 - 4, status. Unchanged. Every move names the status it expects.
 - 5, no transaction across a network call. See the flow.
 - 6, pixels never change. An edit is a new picture at a new address with `overwrite: false`.
-- 7, store the expensive result. The effect runs once, during the upload. It is never in an address the browser gets, so a crop can't run and bill it again.
+- 7, store the expensive result. The AI runs once and its picture is stored. The addresses only crop and pad, which is plain work without AI.
 - 8, fixed addresses. `generations/<Generation id>`, as for every ad.
 - 9 and 10. zod checks the input and every answer, and every call has a time limit. A start is never sent twice.
 
 **Failure modes:**
 
 - The server dies after the save: the row is `queued`, and the owner's open chat picks it up after 30 s.
-- It dies during the effect: the row is `running`. After 105 s the open chat looks at the address, and saves the picture or refunds.
+- It dies while Muse works: the row is `running`. After 105 s the open chat looks at the address, and saves the picture or refunds.
 - The source picture is missing in Cloudinary: `service_error`, refunded.
-- The effect finishes after the deadline: the user has the refund, and a private file stays until the sweep plan.
+- The picture arrives after the deadline: the user has the refund, and the file stays until the sweep plan, as in plan 06.
 - Two tabs edit the same version: two branches, both kept, and 1 credit each.
 - The chat is deleted meanwhile: as in plan 06.
 
 **Trade-offs:**
 
-- Effects during an upload, over effects in the picture's address. An address runs on first view, fails silently and bills again for each size. The price is one long call per edit, which is why it has a time limit and a way to find the result.
+- One image model for all three tools, over a special effect for each. The effects are cheaper and don't touch the scarce image credits, but they can't tell the product from the thing to remove. The price is that the whole picture is redrawn each time, so tiny details can drift after many edits.
+- Bars that are cropped on each view, over saving a cropped copy. A copy needs another upload and another place to crash, and saves nothing.
 - Emptying the open ad on send, over saving the new version as the open one when it finishes. The second would take the screen away from someone who picked another ad while waiting.
 - Edit gets only the open ad, and not the product photo as a second image. It keeps "change only what I asked" simple. If labels drift after many edits, adding the photo is the first thing to try.
 
@@ -143,7 +145,7 @@ cloudinary.uploader.upload(signedOriginalUrl(source.publicId), {
 - **Sent without words:** "Describe the edit first.", "Describe the background first." or "Say what should go first."
 - **In the chat:** the user's bubble has a small sage pill with the tool's name and a small picture of the version it started from. The answer is "Working on your edit.", "Here's your edit." or "That edit didn't work.", with one tile.
 - **Preview:** its Edit button picks the Edit tool and moves to the box, on phones too. Under the ad: "VERSION 3 OF 4" and the versions as tiles. More than four scroll sideways, with the open one in view. Versions that failed are left out, unless one is open.
-- **Refused:** "Cloudinary couldn't do that with these words. Try other words. No credit used."
+- **Refused:** the words the studio already has for a refused ad.
 - **A sample ad:** "This is a sample picture. Make an ad from your own photo to edit it."
 - **Phones:** the three tools in one row, and Generate and Resize below. New chat stays in the drawer.
 - No new tokens or colors.
@@ -152,24 +154,21 @@ cloudinary.uploader.upload(signedOriginalUrl(source.publicId), {
 
 In the app, each edit, background or remove uses 1 credit, and Try again uses 1. Going back uses 0.
 
-This plan's tests, at most:
+This plan's tests, at most 13 image credits:
 
-| | Image credits (26 left) | Plan credits (24.6 left) |
-|---|---|---|
-| Step 1: the same edit with Muse and with Flare | about 7 | |
-| Step 1: 1 background and 2 removes | | 0.33 |
-| Step 7: 1 edit | 1 to 6 | |
-| Step 7: 1 background and 3 removes | | 0.38 |
-| **Total** | **13 at most** | **about 0.8** |
+| | Image credits |
+|---|---|
+| Step 1, done | 9 |
+| Step 7: 1 edit, 1 remove, 1 background, and 1 with a server that is killed | 4 |
 
-The build stops and asks before going over either total. Both steps start from a stock ad in `public/samples/ads`, uploaded as a private test picture. In step 7 the throwaway database gets rows that point at it. Making a real ad first would cost 12 more image credits, and plan 06 already proved that part.
+The build stops and asks before going over. Step 7 starts from a stock ad in `public/samples/ads`, uploaded as a private test picture, and the throwaway database gets rows that point at it. Making a real ad first would cost 12 more, and plan 06 already proved that part.
 
 ## Steps
 
 On a new branch, `edits`, made from `main`, and not pushed. The nine `public/samples/samples (n).png` files are the user's and are never staged.
 
-- [ ] 1. Commit this plan. Run both models, one background, one remove, and one remove of something that isn't there, from a throwaway script outside the repo. Write price, time, size and errors down here. **Stop, show the pictures, and let the user pick the Edit model.** (check: every "not known" above has an answer, and the test files are deleted)
-- [ ] 2. Write `lib/actions/` for the three tools and extend `lib/cloudinary/ads.ts`. Let `check:provider` take a tool's name. (check: a missing source answers `service_error` for free, and words like `x;multiple_true/l_logo` come out as plain words)
+- [x] 1. Commit this plan. Test both models and both effects from a throwaway script outside the repo. (check: the table above, and the user picked Muse for all three tools)
+- [ ] 2. Write `lib/actions/` for the three tools and extend `lib/cloudinary/ads.ts`. Let `check:provider` take a tool's name. (check: a source that can't be read answers `service_error` for free)
 - [ ] 3. Add `editAd` to `lib/data/chats.ts`, and actions, sources and headlines to `lib/data/generations.ts`. Extend `check:credits`. (check: every line passes on a throwaway PostgreSQL 16 server)
 - [ ] 4. Connect the job, the `editAd` action and Try again. (check: types pass, and an edit with a missing source fails and refunds in the real app, for free)
 - [ ] 5. Build the pills, the line above the box and the bubble's pill. (check: screenshots at 1440 and 390 px)
@@ -178,8 +177,8 @@ On a new branch, `edits`, made from `main`, and not pushed. The nine `public/sam
 
 ## Files
 
-- Create: `lib/actions/index.ts` (cost, label and call for each action), `lib/actions/edit.ts`, `lib/actions/effects.ts` (background and remove), `lib/studio/tools.ts` (the words for each tool)
-- Change: `lib/cloudinary/ads.ts`, `lib/jobs/ads.ts`, `lib/data/chats.ts`, `lib/data/generations.ts`, `lib/data/types.ts` (an ad knows its parent, a message knows its tool), `lib/studio/ads.ts` (versions of an ad), `lib/studio/schemas.ts`, `app/studio/actions.ts`, `app/studio/_parts/chat-workspace.tsx`, `composer.tsx`, `conversation.tsx`, `preview.tsx`, `components/ui/chat-bubble.tsx`, `app/design-system/_parts/studio-states.tsx`, `scripts/check-credits.ts`, `scripts/check-provider.ts`, `docs/data-model.md` (a send empties the open ad), `prompts/README.md`
+- Create: `lib/actions/index.ts` (the model, cost and prompt for each action), `lib/actions/edit.ts` (the three tools), `app/studio/_parts/tools.ts` (the icon and words for each tool)
+- Change: `lib/cloudinary/ads.ts`, `lib/jobs/ads.ts`, `lib/data/chats.ts`, `lib/data/generations.ts`, `lib/data/types.ts` (an ad knows its parent, a message knows its tool), `lib/studio/ads.ts` (versions of an ad), `lib/studio/schemas.ts`, `lib/studio/limits.ts`, `app/studio/actions.ts`, `app/studio/_parts/chat-workspace.tsx`, `composer.tsx`, `conversation.tsx`, `preview.tsx`, `components/ui/chat-bubble.tsx`, `app/design-system/_parts/studio-states.tsx`, `scripts/check-credits.ts`, `scripts/check-provider.ts`, `docs/data-model.md` (a send empties the open ad), `prompts/README.md`
 
 No new packages.
 
@@ -192,7 +191,7 @@ No new packages.
 - WHEN an edit fails THE APP SHALL give its credit back once and offer Try again with the same tool and the same source.
 - WHEN the same edit arrives twice THE APP SHALL make and charge it once.
 - WHEN a user names an ad that is someone else's, unfinished or from another chat THE APP SHALL answer as if it didn't exist and save nothing.
-- WHEN a version is finished THE APP SHALL have it as its own private picture, and the browser SHALL never get an address with an effect in it.
+- WHEN a version is finished THE APP SHALL have it as its own private picture, and the browser SHALL never see its bars.
 
 ## Verification
 
@@ -210,11 +209,11 @@ No new packages.
 
 ## Risks and open questions
 
-- **Remove may answer with an unchanged picture** when it can't find the thing. If step 1 shows that, the job compares the two pictures' fingerprints, and refunds when they are the same. If they differ although nothing visible changed, the build stops and asks.
-- Background replace is in beta, and decides by itself what the foreground is. Flowers next to the product may stay.
-- If Muse can't make 1024 × 1280, it loses the comparison, unless a crop of its nearest size is good enough. The user decides with the pictures.
-- A blurred result from the safety check counts as a success, because Cloudinary doesn't say so.
-- If an effect often needs more than 90 seconds, the deadline in the data model has to change, and that is the user's decision.
+- Muse redraws the whole picture. One edit kept the label and shape. Many edits in a row are not tested, because each costs a credit. If labels drift, sending the product photo along as a second image is the first thing to try.
+- Remove with something that isn't in the picture is not tested with Muse. It is told to change nothing, and the user then pays 1 credit for the same picture.
+- Image credits run out first: 50 a month on the free Cloudinary plan are 50 edits, or 8 generated ads.
+- A blurred result from a safety check counts as a success, because Cloudinary doesn't say so.
+- If Muse often needs more than 90 seconds, the deadline in the data model has to change, and that is the user's decision.
 
 ## Result
 
