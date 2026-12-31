@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
-import { generate } from "@/lib/actions/generate";
+import { type Action, actions } from "@/lib/actions";
+import { edit } from "@/lib/actions/edit";
 import { account, cloudinary, withTimeout } from "./client";
 
 /*
@@ -73,41 +74,55 @@ export type Started =
 /** The photo the model gets could not be read. That is our problem and not the user's words. */
 const PHOTO_UNREADABLE = "MG_00706";
 
-export async function startAd(ad: {
+export type NewAd = {
   generationId: string;
-  photoCloudinaryId: string;
+  action: Action;
   prompt: string;
-}): Promise<Started> {
+  /** The product photo, or the ad that is edited. */
+  source: { publicId: string; cloudinaryId: string };
+};
+
+export async function startAd({
+  generationId,
+  action,
+  prompt,
+  source,
+}: NewAd): Promise<Started> {
+  const { model, size } = actions[action];
   let status: number;
   let answer: unknown;
   try {
     ({ status, answer } = await call("image_to_image", START_TIMEOUT_MS, {
-      prompt: ad.prompt,
-      reference_images: [{ source_type: "managed_asset", asset_id: ad.photoCloudinaryId }],
-      model: { id: generate.model },
-      image_size: generate.size,
+      prompt,
+      reference_images: [
+        action === "generate"
+          ? { source_type: "managed_asset", asset_id: source.cloudinaryId }
+          : { source_type: "url", url: paddedAdUrl(source.publicId) },
+      ],
+      model: { id: model },
+      image_size: size,
       format: "png",
       target: {
         target_type: "managed_asset",
-        public_id: adPublicId(ad.generationId),
+        public_id: adPublicId(generationId),
         upload_preset: ADS_PRESET,
       },
       async: true,
     }));
   } catch (problem) {
-    console.error(`Ad ${ad.generationId}: no answer to the start (${nameOf(problem)})`);
+    console.error(`Ad ${generationId}: no answer to the start (${nameOf(problem)})`);
     return { state: "unknown" };
   }
 
   if (status >= 400 && status < 500) {
     const code = errorSchema.safeParse(answer).data?.error.code ?? "no code";
-    console.error(`Ad ${ad.generationId}: not started, status ${status}, ${code}`);
+    console.error(`Ad ${generationId}: not started, status ${status}, ${code}`);
     const refused = status === 422 && code !== PHOTO_UNREADABLE;
     return { state: "failed", reason: refused ? "refused" : "service_error" };
   }
   const task = taskSchema.safeParse(answer);
   if (status >= 300 || !task.success) {
-    console.error(`Ad ${ad.generationId}: unclear answer to the start, status ${status}`);
+    console.error(`Ad ${generationId}: unclear answer to the start, status ${status}`);
     return { state: "unknown" };
   }
   return { state: "started", taskId: task.data.data.task_id };
@@ -216,19 +231,38 @@ export async function findAd(generationId: string): Promise<FinishedAd | null> {
   };
 }
 
-/** A free crop of an ad, to look at or to save as a file. Changing it breaks the signature. */
-export function signedAdUrls(publicId: string, ratio: "1:1" | "4:5") {
+type Step = Record<string, string | number>;
+
+/**
+ * An address of one crop of an ad. The crop always comes first, because an edited ad is
+ * saved with bars above and below it. Changing the address breaks its signature.
+ */
+function signedAdUrl(publicId: string, ratio: "1:1" | "4:5", ...steps: Step[]) {
   account();
-  const url = (...steps: Record<string, string | number>[]) =>
-    cloudinary.url(publicId, {
-      type: "authenticated",
-      sign_url: true,
-      secure: true,
-      force_version: false,
-      urlAnalytics: false,
-      // Built on every call, because the SDK empties the objects it is given.
-      transformation: [{ aspect_ratio: ratio, crop: "fill" }, ...steps],
-    });
+  return cloudinary.url(publicId, {
+    type: "authenticated",
+    sign_url: true,
+    secure: true,
+    force_version: false,
+    urlAnalytics: false,
+    // Built on every call, because the SDK empties the objects it is given.
+    transformation: [{ aspect_ratio: ratio, crop: "fill" }, ...steps],
+  });
+}
+
+/** The ad with bars that make it 3:4, for the edit model only. It has no AI in it. */
+export function paddedAdUrl(publicId: string) {
+  return signedAdUrl(
+    publicId,
+    "4:5",
+    { aspect_ratio: edit.size.aspect_ratio, crop: "pad", background: "auto" },
+    { fetch_format: "png" },
+  );
+}
+
+/** A free crop of an ad, to look at or to save as a file. */
+export function signedAdUrls(publicId: string, ratio: "1:1" | "4:5") {
+  const url = (...steps: Step[]) => signedAdUrl(publicId, ratio, ...steps);
   return {
     src: url({ width: SHOWN_AT, crop: "limit" }, { quality: "auto", fetch_format: "auto" }),
     downloadUrl: url({ flags: `attachment:admaker-ad-${ratio.replace(":", "x")}` }),

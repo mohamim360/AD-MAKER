@@ -1,6 +1,6 @@
 import "server-only";
 import { setTimeout as wait } from "node:timers/promises";
-import { generatePrompt } from "@/lib/actions/generate";
+import { promptFor } from "@/lib/actions";
 import { checkAd, findAd, startAd } from "@/lib/cloudinary/ads";
 import {
   abandonedAds,
@@ -18,7 +18,7 @@ import {
  * No transaction is ever open while it waits for Cloudinary.
  */
 
-/** An ad without a result by then is refunded. Cloudinary usually needs 20 to 40 seconds. */
+/** An ad without a result by then is refunded. Cloudinary usually needs 15 to 40 seconds. */
 const DEADLINE_MS = 90_000;
 const CHECK_EVERY_MS = 2_000;
 /** Slower, because these looks count against Cloudinary's hourly limit. */
@@ -39,8 +39,9 @@ async function runAd(userId: string, id: string) {
 
   const start = await startAd({
     generationId: id,
-    photoCloudinaryId: ad.photoCloudinaryId,
-    prompt: generatePrompt(ad.brief, ad.position),
+    action: ad.action,
+    prompt: promptFor(ad.action, ad.words, ad.position),
+    source: ad.source,
   });
   if (start.state === "failed") return failAd(userId, id, start.reason);
   if (start.state === "started") await noteTask(userId, id, start.taskId);

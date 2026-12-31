@@ -15,7 +15,7 @@ export function monthOf(date: Date) {
 }
 
 export type SaveProblem =
-  | { problem: "no chat" | "no photo" | "no ad" | "photo used" | "account deleted" }
+  | { problem: "no chat" | "no photo" | "no ad" | "sample ad" | "photo used" | "account deleted" }
   | { problem: "no credits"; needed: number; left: number };
 
 /** Thrown inside a save to undo all of it. */

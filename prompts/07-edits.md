@@ -168,8 +168,8 @@ The build stops and asks before going over. Step 7 starts from a stock ad in `pu
 On a new branch, `edits`, made from `main`, and not pushed. The nine `public/samples/samples (n).png` files are the user's and are never staged.
 
 - [x] 1. Commit this plan. Test both models and both effects from a throwaway script outside the repo. (check: the table above, and the user picked Muse for all three tools)
-- [ ] 2. Write `lib/actions/` for the three tools and extend `lib/cloudinary/ads.ts`. Let `check:provider` take a tool's name. (check: a source that can't be read answers `service_error` for free)
-- [ ] 3. Add `editAd` to `lib/data/chats.ts`, and actions, sources and headlines to `lib/data/generations.ts`. Extend `check:credits`. (check: every line passes on a throwaway PostgreSQL 16 server)
+- [x] 2. Write `lib/actions/` for the three tools and extend `lib/cloudinary/ads.ts`. Let `check:provider` take a tool's name. (check: a source that can't be read answers `service_error` for free)
+- [x] 3. Add `editAd` to `lib/data/chats.ts`, and actions, sources and headlines to `lib/data/generations.ts`. Extend `check:credits`. (check: every line passes on a throwaway PostgreSQL 16 server)
 - [ ] 4. Connect the job, the `editAd` action and Try again. (check: types pass, and an edit with a missing source fails and refunds in the real app, for free)
 - [ ] 5. Build the pills, the line above the box and the bubble's pill. (check: screenshots at 1440 and 390 px)
 - [ ] 6. Build the versions under the preview, and add the new states to `/design-system`. (check: a tree with a branch shows in the right order)

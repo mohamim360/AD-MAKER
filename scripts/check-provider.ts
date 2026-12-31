@@ -1,7 +1,9 @@
 /*
- * Makes one real ad through the app's own functions, and shows what it cost.
+ * Makes one real picture through the app's own functions, and shows what it cost.
  *
- *   npm run check:provider
+ *   npm run check:provider              a new ad from a product photo, 6 Cloudinary credits
+ *   npm run check:provider -- remove    a new version of a stock ad, 1 credit
+ *                                       (also edit and background)
  *
  * It asks first, because it spends Image Generation credits. The refusals at the start are
  * free. It deletes the files it made in Cloudinary and leaves the picture on this computer.
@@ -14,7 +16,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
-import { generatePrompt } from "@/lib/actions/generate";
+import { type Action, promptFor } from "@/lib/actions";
 import {
   adPublicId,
   checkAd,
@@ -25,8 +27,22 @@ import {
 } from "@/lib/cloudinary/ads";
 import { account, cloudinary } from "@/lib/cloudinary/client";
 import { confirmPhoto, photoTicket } from "@/lib/cloudinary/photos";
+import { TOOLS } from "@/lib/studio/limits";
 
 const GIVE_UP_MS = 180_000;
+
+const action: Action = TOOLS.find((tool) => process.argv.includes(tool)) ?? "generate";
+/** The stock ad has a glass ring behind the bottle. */
+const words: Record<Action, string> = {
+  generate: "Luxurious, modern, minimal. Soft light and white flowers.",
+  edit: "Make the light warmer, like a sunset.",
+  background: "A white marble shelf in a bright bathroom.",
+  remove: "the glass ring behind the bottle",
+};
+const picture =
+  action === "generate"
+    ? "public/samples/products/perfume.jpg"
+    : "public/samples/ads/perfume-full-portrait.jpg";
 
 const started = Date.now();
 const seconds = (since: number) => `${((Date.now() - since) / 1000).toFixed(1)} s`;
@@ -51,22 +67,32 @@ async function agreed() {
   return answer.trim().toLowerCase() === "yes";
 }
 
+/** Starts from a picture that isn't there. With a model that reads an address, the task fails. */
+async function startWithoutPicture(): Promise<string> {
+  const generationId = randomUUID();
+  const start = await startAd({
+    generationId,
+    action,
+    prompt: "Test",
+    source: { publicId: adPublicId(randomUUID()), cloudinaryId: "0".repeat(32) },
+  });
+  if (start.state !== "started") return start.state === "failed" ? start.reason : start.state;
+  for (let tries = 0; tries < 15; tries++) {
+    await wait(2_000);
+    const progress = await checkAd(generationId, start.taskId);
+    if (progress.state !== "working") return progress.state === "failed" ? progress.reason : progress.state;
+  }
+  return "no answer";
+}
+
 async function status(url: string) {
   return (await fetch(url, { signal: AbortSignal.timeout(20_000) })).status;
 }
 
 async function main() {
   const { cloudName } = account();
-  const missing = await startAd({
-    generationId: randomUUID(),
-    photoCloudinaryId: "0".repeat(32),
-    prompt: "Test",
-  });
-  report(
-    "A photo that doesn't exist starts nothing",
-    missing.state === "failed" && missing.reason === "service_error",
-    missing.state,
-  );
+  const missing = await startWithoutPicture();
+  report("A picture that doesn't exist makes nothing", missing === "service_error", missing);
   if (!(await agreed())) return console.log("Nothing was made.");
 
   const user = `check_${randomUUID().slice(0, 8)}`;
@@ -76,7 +102,7 @@ async function main() {
   try {
     const body = new FormData();
     for (const [name, value] of Object.entries(ticket.fields)) body.set(name, value);
-    const file = await readFile("public/samples/products/perfume.jpg");
+    const file = await readFile(picture);
     body.set("file", new Blob([new Uint8Array(file)]));
     await fetch(ticket.uploadUrl, { method: "POST", body });
     const photo = await confirmPhoto(user, ticket.photoId);
@@ -85,10 +111,11 @@ async function main() {
     const asked = Date.now();
     const start = await startAd({
       generationId,
-      photoCloudinaryId: photo.cloudinaryId,
-      prompt: generatePrompt("Luxurious, modern, minimal. Soft light and white flowers.", 1),
+      action,
+      prompt: promptFor(action, words[action], 1),
+      source: photo,
     });
-    report("A private photo is accepted", start.state === "started", start.state);
+    report("A private picture is accepted", start.state === "started", start.state);
     if (start.state !== "started") return;
 
     let progress: Progress = { state: "working" };
