@@ -89,9 +89,8 @@ export function Composer({
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!tool) return generate();
-    if (busy) return;
     // Enter gets here even while the arrow is off.
-    if (!editing) return setError("This ad isn’t finished yet.");
+    if (busy || !editing) return;
     if (!hasWords(tool.missing)) return;
     setSending(tool.id);
     send(editAd, { chatId, adId: editing.ad.id, tool: tool.id, prompt }, done);
@@ -138,16 +137,21 @@ export function Composer({
           />
         </div>
       )}
-      {editing && (
+      {/* It is there while an ad is made too, or it would push the finished ad under the box. */}
+      {tool && (
         <div className="mb-2 flex h-8 items-center gap-2.5 px-2">
-          <ImageTile
-            src={editing.ad.images?.square.src}
-            alt=""
-            sizes="32px"
-            radius="tile"
-            className="size-8"
-          />
-          <p className="text-small text-muted">Edits {editing.name}, 1 credit</p>
+          {editing && (
+            <ImageTile
+              src={editing.ad.images?.square.src}
+              alt=""
+              sizes="32px"
+              radius="tile"
+              className="size-8"
+            />
+          )}
+          <p className="text-small text-muted">
+            {editing ? `Edits ${editing.name}, 1 credit` : "You can edit it when it’s finished."}
+          </p>
         </div>
       )}
       <PromptBox

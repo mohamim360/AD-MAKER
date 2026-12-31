@@ -1,6 +1,6 @@
 # 07 · Edit, Background and Remove
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -172,8 +172,8 @@ On a new branch, `edits`, made from `main`, and not pushed. The nine `public/sam
 - [x] 3. Add `editAd` to `lib/data/chats.ts`, and actions, sources and headlines to `lib/data/generations.ts`. Extend `check:credits`. (check: every line passes on a throwaway PostgreSQL 16 server)
 - [x] 4. Connect the job, the `editAd` action and Try again. (check: types pass, and an edit with a missing source fails and refunds in the real app, for free)
 - [x] 5. Build the pills, the line above the box and the bubble's pill. (check: screenshots at 1440 and 390 px)
-- [ ] 6. Build the versions under the preview, and add the new states to `/design-system`. (check: a tree with a branch shows in the right order)
-- [ ] 7. Run the whole Verification section, delete the test user and its pictures, and close out.
+- [x] 6. Build the versions under the preview, and add the new states to `/design-system`. (check: a tree with a branch shows in the right order)
+- [x] 7. Run the whole Verification section, delete the test user and its pictures, and close out.
 
 ## Files
 
@@ -217,8 +217,39 @@ No new packages.
 
 ## Result
 
-Filled at close-out.
+Built on the branch `edits`, not pushed. No schema change, no new package, and no test rows in the hosted database.
+
+- **Three real edits in one chat:** "warmer light" took 26.8 s, removing the glass ring from that version 26.6 s, and going back to version 1 for a new background 32.7 s. Each used 1 credit and 1 Cloudinary image credit. The label and the bottle kept their shape in all of them.
+- **The tree:** the rows link ad 1 → edit → remove, and ad 1 → background. The strip showed versions 1 to 4, oldest first.
+- **Proof of the principle:** two edits of one ad at the same moment make two versions. Both files the chat began with are byte for byte the same after four edits.
+- **A killed server:** it was stopped while Cloudinary worked on a remove. The chat was still open in a browser tab, and 14 s after the restart that tab saved the picture. It was charged once.
+- **A missing source:** the edit failed in 4 to 10 s, the credit came back, and Try again repeated the same tool on the same ad.
+- **Refusals:** someone else's ad or chat, and an ad from another chat, answer "We can't find that ad." or "that chat." Signed out, an edit is sent to sign in. None of them saved a row.
+- **Private:** every version is `authenticated`, its public address answers 404 and an unsigned one 401. Every address in the page is signed and starts with the 4:5 or 1:1 crop, and no picture shown has a bar. The model, the preset and our instructions are in none of the 21 browser files.
+- **Checks:** `check:credits` 24 of 24, `check:uploads` 23 of 23, lint, types and build pass, and `migration status` is up to date.
+
+Different from the plan:
+
+- All three tools use Muse. Step 1 is why.
+- While a version is being made, the line above the box says "You can edit it when it's finished." Without it, the box grew when the ad was done and covered the newest one.
+- On phones under 384 px the three tools lose their icons, because the row was wider than the screen.
+- With more than four versions, a piece of the next one shows at the edge, so people see that the row scrolls.
+- The chat keeps more room above the box on phones, which is taller now.
+
+Not tested:
+
+- Remove with something that isn't in the picture, and more than two edits in a row.
+- What Muse answers when it refuses the words. A failed task may come without a reason, and then the user reads "Didn't work" and not "Cloudinary refused these words". The credit comes back either way.
+- Editing on the hosted database, which is slower than the local one used here.
+
+**Spent:** 13 of the 13 approved image credits (9 in step 1 and 4 in step 7), so 37 of 50 are used this month. Plan credits went from 0.36 to 1.34, which is 0.98 and more than the 0.8 the plan expected. The five effect tests took about half.
+
+The short prompt that would have done it in one pass: "Make Edit, Background and Remove work with `muse-image-edit`. Send the open ad cropped to 4:5 and padded to 3:4, ask for 3:4, and crop it back on every view. Each send saves a message, charges 1 and adds one job whose source is the open ad, and the result's `parentId` is that ad. Show an ad's versions under the preview, oldest first. Picking one only moves `selectedAssetId`."
 
 ## What we learned
 
-Filled at close-out.
+- **Going back is free when nothing is overwritten.** Every edit adds a picture that points at the one before. "Undo" is then only a different pointer, and two edits can never destroy each other's work.
+- **Test the cheap idea before building on it.** Cloudinary's own remove effect looked perfect on paper and deleted the product in the first test. Five small tests cost less than one wrong design.
+- **Fit the picture to the tool, and undo it afterwards.** The model can't make 4:5, so the ad gets bars before and a crop after. The product keeps its shape, and nobody sees the detour.
+- **An exit code belongs to the last command.** `migrate | tail` said 0 while the migration had done nothing. Look at the result, here the tables, and not at the code.
+- **Hidden things measure zero.** The strip scrolled to the open version while the preview was hidden on phones, so it scrolled nowhere. Watching the size fixed it.

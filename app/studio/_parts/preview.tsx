@@ -60,11 +60,18 @@ function Tiles({
   const scrolls = ads.length > TILES_IN_VIEW;
   const open = selected ? ads.indexOf(selected) : -1;
 
-  // Only the row moves. `scrollIntoView` would move a phone's whole page as well.
   useEffect(() => {
-    const tile = row.current?.children[open];
-    if (!row.current || !(tile instanceof HTMLElement)) return;
-    row.current.scrollLeft = tile.offsetLeft - (row.current.clientWidth - tile.clientWidth) / 2;
+    const strip = row.current;
+    if (!strip) return;
+    // Only the row moves. `scrollIntoView` would move a phone's whole page as well.
+    const observer = new ResizeObserver(() => {
+      const tile = strip.children[open];
+      if (!(tile instanceof HTMLElement)) return;
+      strip.scrollLeft = tile.offsetLeft - (strip.clientWidth - tile.clientWidth) / 2;
+    });
+    // It runs once now, and again when a phone shows the preview, which has no size until then.
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [open, ads.length]);
 
   return (
@@ -84,7 +91,7 @@ function Tiles({
           alt={nameOf(index)}
           selected={ad === selected}
           onClick={() => onSelect?.(ad)}
-          className={cx("h-26 max-lg:h-24", scrolls ? "w-24 shrink-0" : "max-w-28 min-w-0 flex-1")}
+          className={cx("h-26 max-lg:h-24", scrolls ? "w-22 shrink-0" : "max-w-28 min-w-0 flex-1")}
         />
       ))}
     </div>

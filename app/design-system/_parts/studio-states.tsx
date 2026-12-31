@@ -232,7 +232,7 @@ function VersionStates() {
   const [four, six] = [versions(4), versions(6)];
   return (
     <Panel title="Versions of an ad">
-      <div className="mt-5 grid items-start gap-6 md:grid-cols-2">
+      <div className="mt-5 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
         <State label="four, the third is open">
           <Preview ads={four} areVersions selected={four[2]} format="portrait" onEdit={nothing} />
         </State>
