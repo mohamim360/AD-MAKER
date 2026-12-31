@@ -36,7 +36,7 @@ npx prisma db migrate                  # apply the committed migrations
 npx prisma migration status            # check what is applied
 npx prisma@prev studio --url "$DATABASE_URL"   # browse the data, from a folder outside the project (Prisma 8 has no Studio)
 npx tsx prisma/seed.ts <Clerk user id>   # add the sample chats to one development account
-npm run check:uploads                  # prove Cloudinary refuses unsigned access and access from another user (added with uploads)
+npm run check:uploads                  # prove Cloudinary refuses unsigned access and access from another user
 npm run setup:cloudinary               # create or fix the results upload preset (added with the first real ads)
 npm run check:provider                 # one real generation through the provider, and it asks first (added with the first real ads)
 npm run check:credits                  # prove double clicks, retries and races never overcharge, on the database (added with billing)
@@ -65,7 +65,8 @@ Each kind of data has one source of truth. Ask before moving a responsibility.
 - **Data.** Postgres through Prisma 8, and not MongoDB, because the data is relational and credits need transactions, foreign keys and check constraints. The contract is `prisma/contract.prisma` and migrations are in `migrations/` (committed, and never edited once applied). There is one client, in `prisma/db.ts`. Queries live in `lib/data/`, and every function takes `userId`. The agreed model is `docs/data-model.md`. Change it only with the user, and with a migration.
 - **Studio data.** The studio reads and writes only through `lib/data/chats.ts`, and components import only types from `lib/data/types.ts`, so storage can change without touching them.
 - **Images.** Cloudinary makes and stores every pixel. All calls are in `lib/cloudinary/`, and jobs only call its start, check and find. There is no fake image provider.
-- **Sample ads.** `prisma/seed.ts` adds five sample chats to one development account, and `lib/data/images.ts` turns their picture ids into addresses until uploads exist. Sending is paused until real ads exist, so New chat, Generate, edit and Try again save nothing.
+- **Photos.** They live at `users/<user id>/uploads/<photo id>`. The browser only sends the photo id and the server adds the caller's own user id, so nobody can name another user's photo. `lib/cloudinary/photos.ts` makes the signed upload tickets, confirms a photo before any save, and signs every address. Signed pictures skip Next.js's image optimizer (`unoptimized`), because it would keep a copy after a photo is deleted.
+- **Sample ads.** `prisma/seed.ts` adds five sample chats to one development account, and their pictures stay in `public/samples`, because they are stock pictures and no user's photos. Until real ads exist, Generate saves the photo and the prompt and starts nothing, and edit and Try again save nothing.
 - **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
 - **Actions.** `lib/actions/` maps each pill to its provider call and credit cost.
 - **UI.** Primitives are in `components/ui/` and tokens are in `app/globals.css` (`@theme`). No raw colors, fonts or radii anywhere else. Development only pages are named `page.dev.tsx`, because production then never builds them. `/design-system` shows every component and state.
@@ -89,12 +90,12 @@ Correctness rests on these. Never break one without asking. Every plan says whic
 
 - A **generation** is one image made by AI. Generate costs 1 per variation. Edit, Background and Remove cost 1 each. The 16 by 9 fill costs 1, once per asset. Headline, crop and download cost 0. The limits are counted per UTC calendar month, and they are 10 generations and 2 variations on Free, and 200 and 4 on Pro.
 - Save every AI result as its own Cloudinary asset before doing anything else to it. Chained AI effects in one URL run again and bill again for every step.
-- Strict transformations and restricted fetched URLs are on, and every image is `authenticated`, so the browser only gets URLs the server signed. A setting is only a claim until `npm run check:uploads` proves it.
+- Strict transformations and restricted fetched URLs are on (Cloudinary Console, Settings, Security, last proved on 31 December 2026), and every image is `authenticated`, so the browser only gets URLs the server signed. A setting is only a claim until `npm run check:uploads` proves it.
 - There is no fake image provider. Test credits, ownership and status changes straight against the database, and test failures with requests Cloudinary refuses, because those start nothing. Each plan states a small real budget, usually 2 to 4 generations, for one end to end check, and the agent asks before going over.
 
 ## Rules
 
-- Secrets live in `.env` (ignored by git) and are named in `.env.example`. Never print a connection string, even masked. Only `NEXT_PUBLIC_` values reach the browser.
+- Secrets live in `.env` (ignored by git) and are named in `.env.example`. Never print a connection string, even masked. Only `NEXT_PUBLIC_` values reach the browser. `CLOUDINARY_URL` is the only Cloudinary variable the app reads.
 - Every server action starts with `requireUserId()` and every route handler with `requireApiUserId()`, then validates input, then scopes by `userId`. Server actions are public endpoints.
 - Prompts can be up to 500 characters. Uploads can be JPG, PNG or WebP up to 10 MB.
 - Raw SQL goes only through the `db.raw.sql` builder, and never from strings you join yourself.
@@ -117,6 +118,7 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 - **Prisma 8.** The contract file must start with `// use prisma-8`, or `contract emit` skips it silently. Run `npx prisma contract emit` after every change. There is no `PrismaClient` and no driver adapter, and queries go through `db.orm`. The config file is `prisma.config.ts`, and it starts with `import "dotenv/config"`.
 - **Prisma in dev.** Keep one client on `globalThis`, or hot reload opens new connections.
 - **Migrations.** `migrate dev`, `migrate deploy`, `migrate reset` and `db push` do not exist in Prisma 8. Plan with `migration plan`, apply with `db migrate`, and trust `npx prisma migration status` for what is applied. `db update` changes the database straight from the contract without a migration file, so never use it. Never put a time limit on `db migrate`, because the hosted database is 0.29 s away and the first migration took 135 s.
+- **Prisma CLI on Windows.** `CLI.CONFIG_UNREADABLE` means the shell's folder starts with a small `c:`. Run it from `C:/`.
 - **Check constraints and partial indexes.** Write them in the contract (`@@check`, and `where` on `@@index`), then read the planned migration SQL to confirm they are there. Prisma indexes every foreign key by default, so relations say `index: false` and only the indexes in `docs/data-model.md` exist.
 - **Adding to a number.** Use `updateAndCount((row, { fns }) => ({ used: fns.add(row.used, cost) }))` with the limit in its `where`. It is one conditional statement, so the charge needs no raw SQL. There is no `fns.sub`, so add a negative number.
 - **Prisma errors.** There are no P2002 style codes. Read `error.sqlState`, which is 23505 for a unique violation, 23503 for a foreign key and 23514 for a check.
@@ -128,7 +130,7 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 - **Silent failures.** A failed AI transformation that runs on request only shows in `X-Cld-Error`. Give up after 90 s and refund.
 - **Folders.** Check dynamic or fixed folder mode first. In fixed mode the folder is the public id's path, so there is no `asset_folder`, and the Admin API reports `folder`.
 - **Uploads.** Server Actions reject bodies over 1 MB. The browser posts to Cloudinary with params the server chose and signed (never sign params the browser chose), and the server confirms the file with the Admin API before any row is saved. Strict transformations block the unsigned URLs that `CldImage` makes.
-- **Cloudinary SDK timeout.** Its `timeout` option never aborts, so wrap calls in our own timeout.
+- **Cloudinary SDK.** Its `timeout` option never aborts, so wrap calls in our own timeout. It empties the option objects it is given, so build them on every call. It adds a tracking code to addresses unless `urlAnalytics` is false. Its errors hold the whole request, so never log or rethrow them.
 - **Clerk Billing.** Dev uses Clerk's test gateway (card 4242 4242 4242 4242). Production needs your own Stripe, and only USD works.
 - **Clerk theming.** Variables on `ClerkProvider` point at tokens (`var(--color-ink)`). Put `elements` classes on each component, because on the provider they leak into the profile modal. Our classes win only because `cssLayerName` puts Clerk's styles in a layer below them. Clerk caps inputs at 36 px, so add `max-h-none`. The Clerk CLI writes keys to `.env.local`, so move them to `.env`.
 - **Clerk in a dialog.** Its menus open at the end of the page, where an open `<dialog>` blocks clicks. Inside one, wrap them in `UNSAFE_PortalProvider`, as `account-menu.tsx` does.

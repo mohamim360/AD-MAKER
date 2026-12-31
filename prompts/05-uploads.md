@@ -1,6 +1,6 @@
 # 05 · Product photo uploads
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -158,9 +158,9 @@ On a new branch, `uploads`, made from `database`, and not pushed. The nine `publ
 - [x] 1. Commit this plan. Add `cloudinary` 2.12.1 and `CLOUDINARY_URL` in `.env.example`. (check: no secret is staged)
 - [x] 2. Write `lib/cloudinary/client.ts` and `photos.ts`. (check: types pass)
 - [x] 3. Write `scripts/check-uploads.ts` and the npm script. (check: every line passes except strict transformations, until the user turns it on)
-- [ ] 4. Connect the browser upload: `signUpload`, `uploadPhoto`, the schemas, both forms and the signed preview. (check: a photo uploads and shows on New chat)
-- [ ] 5. Save on Generate: `startChat` and `addMessage` in `lib/data/chats.ts`, both actions, signed addresses in `lib/data/images.ts`, and the short line in the chat. (check: the race tests on the throwaway server)
-- [ ] 6. Run the whole Verification section, delete the test user and its photos, and close out.
+- [x] 4. Connect the browser upload: `signUpload`, `uploadPhoto`, the schemas, both forms and the signed preview. (check: a photo uploads and shows on New chat)
+- [x] 5. Save on Generate: `startChat` and `addMessage` in `lib/data/chats.ts`, both actions, signed addresses in `lib/data/images.ts`, and the short line in the chat. (check: the race tests on the throwaway server)
+- [x] 6. Run the whole Verification section, delete the test user and its photos, and close out.
 
 ## Files
 
@@ -196,8 +196,32 @@ On a new branch, `uploads`, made from `database`, and not pushed. The nine `publ
 
 ## Result
 
-Filled at close-out.
+Built as planned on the branch `uploads`, not pushed. No schema change, no generations, and no test rows in the hosted database.
+
+- **`npm run check:uploads`:** 23 of 23 pass. Strict transformations was off at first and failed, until the user turned it on in the Cloudinary Console. It took about half a minute to apply.
+- **Proof of the principle, in the real app:** the test user sent Generate with the id of another user's photo. The answer was "We can’t find that photo. Add it again.", no row was saved, and the form kept the prompt and the photo.
+- **Race:** the same Generate twice at once, in the real app, opened one chat. Three at once on the database also made one.
+- **Upload:** the file went only to Cloudinary, and our server got 2 bytes. Generate then took about 3 s with a database on the same computer. The hosted one is 0.29 s away per trip, so expect longer there.
+- **Size:** 10.5 MB was refused by the browser and by Cloudinary, and `confirmPhoto` refuses it too (tested with a made up answer, because Cloudinary never lets such a file in).
+- **Bad answers:** a missing photo, another format, a public file, a missing fingerprint, too many lookups, no connection and no answer for 10 s all save nothing.
+- **Signed out:** all seven studio actions lead to sign in.
+- **Browser files:** no Cloudinary key, secret or SDK code in the 34 files.
+- Lint, types and build pass, and `migration status` is clean. The screens at 1440 and 390 px match the design, with no sideways scroll.
+
+Different from the plan:
+
+- The script's strict line passes only when Cloudinary names the resize as the reason. A new public picture can answer 401 for its first seconds at an address without a version, so the control opens the address Cloudinary itself returned.
+- The line under a saved message is shorter: "Saved. Making ads isn’t connected yet, so no credits were used." A message can also come without a photo. It also shows in the sample coffee chat, whose last message has no ads.
+- The SDK added a tracking code with its version details to every address. It is turned off.
+- The whole build session shared 4 GB of memory with other programs. Two checks crashed when they ran beside something else, and passed when run alone.
+
+Outside the code: the test user Max and all test photos are deleted.
+
+The short prompt that would have done it in one pass: "Private Cloudinary photo uploads. The server picks and signs `users/<user id>/uploads/<new id>`, the browser sends back only the id, Generate confirms it with the Admin API and saves the chat without making ads, and a script proves the refusals."
 
 ## What we learned
 
-Filled at close-out.
+- **Don't check a name, build it.** The browser never sends an address, only an id, and the server puts the caller's own user id in front. There is no ownership check to forget, because someone else's photo can't be named.
+- **A signature locks everything it covers.** With "never overwrite" inside it, a photo can't be swapped between the check and the save.
+- **A setting is only a claim until a script tests it.** The project rules said strict transformations were on, and the first test showed they were off.
+- **Every refusal needs a control.** "Refused" means nothing until the same script shows that the right request works.

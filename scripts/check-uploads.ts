@@ -10,6 +10,7 @@
 import "dotenv/config";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { z } from "zod";
 import { account, cloudinary } from "@/lib/cloudinary/client";
 import {
   confirmPhoto,
@@ -21,7 +22,8 @@ import {
 const TIMEOUT_MS = 20_000;
 
 type Fields = Record<string, string>;
-type Answer = { status: number; body: unknown };
+/** `reason` is why Cloudinary refused a picture. */
+type Answer = { status: number; body: unknown; reason: string };
 
 /** One more try when no answer arrives. A refusal is an answer, so it is never retried. */
 async function ask(url: string, init: () => RequestInit = () => ({})): Promise<Answer> {
@@ -29,7 +31,11 @@ async function ask(url: string, init: () => RequestInit = () => ({})): Promise<A
     const response = await fetch(url, { ...init(), signal: AbortSignal.timeout(TIMEOUT_MS) });
     const text = await response.text();
     const isJson = response.headers.get("content-type")?.includes("json");
-    return { status: response.status, body: isJson ? JSON.parse(text) : null };
+    return {
+      status: response.status,
+      body: isJson ? JSON.parse(text) : null,
+      reason: response.headers.get("x-cld-error") ?? "",
+    };
   };
   return once().catch(once);
 }
@@ -96,14 +102,18 @@ async function main() {
     timestamp: ticketA.fields.timestamp,
   });
 
+  let publicUrl = "";
+
   const groups: [string, Check[]][] = [];
   try {
     const uploaded = await Promise.all([
       answers("User A's signed upload works", [200], () => upload(ticketA, photo)),
       answers("User B's signed upload works", [200], () => upload(ticketB, otherPhoto)),
-      answers("A public picture, for the settings below", [200], () =>
-        upload(ticketA, photo, publicPicture),
-      ),
+      answers("A public picture, for the settings below", [200], async () => {
+        const answer = await upload(ticketA, photo, publicPicture);
+        publicUrl = z.object({ secure_url: z.url() }).parse(answer.body).secure_url;
+        return answer;
+      }),
     ]);
 
     const publicIdA = ticketA.fields.public_id;
@@ -184,11 +194,16 @@ async function main() {
       ]),
       Promise.all([
         answers("The public picture opens, so the next line means something", [200], () =>
-          ask(at("upload", publicPicture.public_id)),
+          ask(publicUrl),
         ),
-        answers("Strict transformations: resize a public picture, unsigned", [401], () =>
-          ask(at("upload", `c_fill,h_41,w_77/${publicPicture.public_id}`)),
-        ),
+        check("Strict transformations: resize a public picture, unsigned", async () => {
+          const { status, reason } = await ask(
+            at("upload", `c_fill,h_41,w_77/${publicPicture.public_id}`),
+          );
+          // Refused because of the resize, and not because the picture is closed anyway.
+          const passed = status === 401 && /^Transformation .+ is not allowed/.test(reason);
+          return { passed, found: `status ${status}` };
+        }),
         answers("Remote pictures fetched through the account, unsigned", [401], () =>
           ask(at("fetch", "https://res.cloudinary.com/demo/image/upload/sample.jpg")),
         ),
