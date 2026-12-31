@@ -80,6 +80,17 @@ Facts tested on the account on 1 January 2027, with stock ads as private test fi
 
 A generative fill costs 50 transformations, which is 0.05 of the 25 plan credits a month. It uses none of the scarce image credits (38 of 50 are used).
 
+### What step 1 found
+
+The fill works during the upload, so the second way isn't needed. Tested on 1 January 2027 with 3 stock ads, one of them with bars. The test files are deleted.
+
+| Test | Result |
+|---|---|
+| Time | 6 to 9 s |
+| Result | 1920 × 1080 PNG, 1.5 MB, `authenticated`, no bars |
+| The middle of the picture | the mean difference is under 1 of 255. Only the outer 30 px blend into the new sides |
+| A source that isn't there | 404 after 2 s, and nothing is made |
+
 ## Design
 
 - **Principle:** store what is expensive, work out what is cheap. The fill is paid, slow and different every time, so it runs once and becomes a file. A headline, a crop and a file name are only words in an address, so they are never saved as pictures.
@@ -221,8 +232,8 @@ The build stops and asks before going over.
 
 On a new branch, `headlines`, made from `main`, and not pushed. The nine `public/samples/samples (n).png` files are the user's and are never staged.
 
-- [ ] 1. Commit this plan. Test the fill from a throwaway script outside the repo. (check: 1920 × 1080, private, the middle of the picture unchanged, no bars, and how long it takes)
-- [ ] 2. Change the contract, plan the migration `headline` and read its SQL. Update `docs/data-model.md`. (check: on a throwaway PostgreSQL 16 server, a headline of 41 characters, an empty one, and one without its tone are refused)
+- [x] 1. Commit this plan. Test the fill from a throwaway script outside the repo. (check: 1920 × 1080, private, the middle of the picture unchanged, no bars, and how long it takes)
+- [x] 2. Change the contract, plan the migration `headline` and read its SQL. Update `docs/data-model.md`. (check: on a throwaway PostgreSQL 16 server, a headline of 41 characters, an empty one, and one without its tone are refused)
 - [ ] 3. Write `lib/cloudinary/ad-urls.ts` and `lib/studio/headline.ts`. Add `scripts/check-looks.ts` with the texts, crops and names from the facts table. (check: every line answers 200, and a contact sheet of the stock ads in 3 shapes looks right)
 - [ ] 4. Add `setHeadline` and `addFill` to the data layer, the fill to `claimAd` and `completeAd`, and the new fields to `Ad`. Extend `check:credits` and `check:teams`. (check: every line passes)
 - [ ] 5. Add the fill to the job and the poll route, and the two actions. (check: a fill with a missing source fails and refunds in the real app, for free)

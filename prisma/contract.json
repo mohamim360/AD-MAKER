@@ -116,6 +116,19 @@
                 "value": "failed"
               }
             ]
+          },
+          "HeadlineTone": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "Dark",
+                "value": "dark"
+              },
+              {
+                "name": "Light",
+                "value": "light"
+              }
+            ]
           }
         },
         "models": {
@@ -171,6 +184,19 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                }
+              },
+              "headlineTone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "HeadlineTone",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "height": {
@@ -396,6 +422,9 @@
                 },
                 "headline": {
                   "column": "headline"
+                },
+                "headlineTone": {
+                  "column": "headlineTone"
                 },
                 "height": {
                   "column": "height"
@@ -1284,9 +1313,19 @@
             "Asset": {
               "checks": [
                 {
+                  "expression": "\"headlineTone\" IN ('dark', 'light')",
+                  "name": "Asset_headlineTone_check_8a6981ee",
+                  "prefix": "Asset_headlineTone_check"
+                },
+                {
                   "expression": "\"kind\" IN ('upload', 'generated')",
                   "name": "Asset_kind_check_bf75e2dc",
                   "prefix": "Asset_kind_check"
+                },
+                {
+                  "expression": "(\"headline\" IS NULL) = (\"headlineTone\" IS NULL) AND (\"headline\" IS NULL OR char_length(\"headline\") BETWEEN 1 AND 40)",
+                  "name": "asset_headline_9d3c4387",
+                  "prefix": "asset_headline"
                 },
                 {
                   "expression": "(\"kind\" = 'upload' AND \"fingerprint\" IS NOT NULL AND \"parentId\" IS NULL AND \"generationId\" IS NULL AND \"headline\" IS NULL) OR (\"kind\" = 'generated' AND \"fingerprint\" IS NULL AND \"parentId\" IS NOT NULL AND \"generationId\" IS NOT NULL)",
@@ -1341,6 +1380,17 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
+                },
+                "headlineTone": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "HeadlineTone",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "height": {
                   "codecId": "pg/int4@1",
@@ -2229,6 +2279,13 @@
                 "succeeded",
                 "failed"
               ]
+            },
+            "HeadlineTone": {
+              "kind": "valueSet",
+              "values": [
+                "dark",
+                "light"
+              ]
             }
           }
         },
@@ -2236,7 +2293,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "203e31395936d7d3e5e7d182cee52ab115134f52cb896255f4ba9d7a697d61f6"
+    "storageHash": "fa837ca22cc2cda4927f540ba2353ea05d5ea633e3d1d2d1e4b21067f4b09c39"
   },
   "execution": {
     "executionHash": "e4d78bc390644cd07db1744d8dca5c74c86cc37085042afb4938c7525d26bb3c",

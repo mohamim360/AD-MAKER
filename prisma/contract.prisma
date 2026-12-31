@@ -39,6 +39,12 @@ enum FailureReason {
   ChatDeleted  = "chat_deleted"
 }
 
+enum HeadlineTone {
+  @@type("pg/text@1")
+  Dark  = "dark"
+  Light = "light"
+}
+
 /// A person, known only by their Clerk id.
 model User {
   id        String    @id
@@ -118,6 +124,7 @@ model Asset {
   height       Int
   format       String
   headline     String?
+  headlineTone HeadlineTone?
   createdAt    DateTime  @default(now())
 
   user       User         @relation(fields: [userId], references: [id], index: false)
@@ -132,6 +139,7 @@ model Asset {
   @@unique([id, chatId])
   @@index([chatId, createdAt], name: "asset_chat")
   @@check(expression: sql`("kind" = 'upload' AND "fingerprint" IS NOT NULL AND "parentId" IS NULL AND "generationId" IS NULL AND "headline" IS NULL) OR ("kind" = 'generated' AND "fingerprint" IS NULL AND "parentId" IS NOT NULL AND "generationId" IS NOT NULL)`, name: "asset_kind_fields")
+  @@check(expression: sql`("headline" IS NULL) = ("headlineTone" IS NULL) AND ("headline" IS NULL OR char_length("headline") BETWEEN 1 AND 40)`, name: "asset_headline")
   @@check(expression: sql`"workspaceId" = "userId" OR starts_with("workspaceId", 'org_')`, name: "asset_workspace")
 }
 

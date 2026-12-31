@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'203e31395936d7d3e5e7d182cee52ab115134f52cb896255f4ba9d7a697d61f6'>;
+  StorageHashBase<'fa837ca22cc2cda4927f540ba2353ea05d5ea633e3d1d2d1e4b21067f4b09c39'>;
 export type ExecutionHash =
   ExecutionHashBase<'e4d78bc390644cd07db1744d8dca5c74c86cc37085042afb4938c7525d26bb3c'>;
 export type ProfileHash =
@@ -294,6 +294,10 @@ type FieldTypeOverrides = {
   readonly public: {
     readonly models: {
       readonly Asset: {
+        readonly headlineTone: {
+          readonly output: 'dark' | 'light';
+          readonly input: 'dark' | 'light';
+        };
         readonly kind: {
           readonly output: 'upload' | 'generated';
           readonly input: 'upload' | 'generated';
@@ -335,6 +339,10 @@ export type FieldInputTypes = FieldTypesFromDomain<
 type ColumnTypeOverrides = {
   readonly public: {
     readonly Asset: {
+      readonly headlineTone: {
+        readonly output: 'dark' | 'light';
+        readonly input: 'dark' | 'light';
+      };
       readonly kind: {
         readonly output: 'upload' | 'generated';
         readonly input: 'upload' | 'generated';
@@ -380,6 +388,7 @@ export namespace Models {
     format: FieldOutputTypes['public']['Asset']['format'];
     generationId: FieldOutputTypes['public']['Asset']['generationId'];
     headline: FieldOutputTypes['public']['Asset']['headline'];
+    headlineTone: FieldOutputTypes['public']['Asset']['headlineTone'];
     height: FieldOutputTypes['public']['Asset']['height'];
     id: FieldOutputTypes['public']['Asset']['id'];
     kind: FieldOutputTypes['public']['Asset']['kind'];
@@ -547,6 +556,12 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly headline: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly headlineTone: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -1177,6 +1192,10 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['queued', 'running', 'succeeded', 'failed'];
             };
+            readonly HeadlineTone: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['dark', 'light'];
+            };
           };
         };
       };
@@ -1233,6 +1252,10 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
               readonly headline: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly headlineTone: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -1365,6 +1388,7 @@ type ContractBase = Omit<
                 readonly format: { readonly column: 'format' };
                 readonly generationId: { readonly column: 'generationId' };
                 readonly headline: { readonly column: 'headline' };
+                readonly headlineTone: { readonly column: 'headlineTone' };
                 readonly height: { readonly column: 'height' };
                 readonly id: { readonly column: 'id' };
                 readonly kind: { readonly column: 'kind' };
@@ -1925,6 +1949,13 @@ type ContractBase = Omit<
               { readonly name: 'Failed'; readonly value: 'failed' },
             ];
           };
+          readonly HeadlineTone: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'Dark'; readonly value: 'dark' },
+              { readonly name: 'Light'; readonly value: 'light' },
+            ];
+          };
         };
         readonly enumMemberTypes?: {
           readonly AssetKind: readonly [
@@ -1950,6 +1981,10 @@ type ContractBase = Omit<
             { readonly name: 'Running'; readonly value: 'running' },
             { readonly name: 'Succeeded'; readonly value: 'succeeded' },
             { readonly name: 'Failed'; readonly value: 'failed' },
+          ];
+          readonly HeadlineTone: readonly [
+            { readonly name: 'Dark'; readonly value: 'dark' },
+            { readonly name: 'Light'; readonly value: 'light' },
           ];
         };
       };
