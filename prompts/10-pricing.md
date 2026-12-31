@@ -152,7 +152,7 @@ Measured at 1448 px. The page gutter and header are the ones from the sign in la
 
 Commits go on a new branch, `pricing`, made from `main`, and are not pushed.
 
-- [ ] 1. Write `lib/plans.ts`. (check: typecheck passes, and the numbers match the table above)
+- [x] 1. Write `lib/plans.ts`. (check: typecheck passes, and the numbers match the table above)
 - [ ] 2. Add `text-body-lg`, `Button size="xl"` and `Glow variant="corner"`, and show them on `/design-system`. (check: the new states show, and the old ones look as before)
 - [ ] 3. Add `findCaller()`. Move the perfume photo and fix its import. (check: the sign in page still shows it)
 - [ ] 4. Build the page, the card, the header with credits and the Free button. (check: the page opens signed out and signed in)
