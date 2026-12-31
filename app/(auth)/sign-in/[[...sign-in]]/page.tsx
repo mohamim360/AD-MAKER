@@ -2,9 +2,9 @@ import { SignIn } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { formLook } from "@/lib/clerk/look";
+import perfume from "@/app/_photos/perfume.jpg";
 import { AuthPanel } from "../../_parts/auth-panel";
 import { FormFailed, FormLoading } from "../../_parts/form-fallback";
-import perfume from "../../_photos/perfume.jpg";
 
 export const metadata: Metadata = { title: "Sign in · AdMaker" };
 

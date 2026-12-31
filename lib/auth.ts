@@ -29,6 +29,15 @@ export async function requireCaller(): Promise<Caller> {
   return session.userId ? toCaller(session) : session.redirectToSignIn();
 }
 
+/**
+ * Who is asking, or null when signed out. Only for pages that are open to everyone, to show
+ * a signed in person more. It turns nobody away, so it protects nothing.
+ */
+export async function findCaller(): Promise<Caller | null> {
+  const session = await auth();
+  return session.userId ? toCaller(session) : null;
+}
+
 /** The same check where only the person matters, and no team. */
 export async function requireUserId(): Promise<string> {
   return (await requireCaller()).userId;
