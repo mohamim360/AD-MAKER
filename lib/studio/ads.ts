@@ -4,6 +4,11 @@ export function isFinished(ad: Ad) {
   return ad.status === "succeeded" || ad.status === "failed";
 }
 
+/** Nothing about it is being made any more, not even its 16:9. */
+export function isSettled(ad: Ad) {
+  return isFinished(ad) && ad.fill !== "queued" && ad.fill !== "running";
+}
+
 /** The newest set of ads in a chat, or an empty list. */
 export function newestAds(messages: Message[]) {
   return messages.findLast((message) => message.ads.length > 0)?.ads ?? [];

@@ -91,6 +91,16 @@ The fill works during the upload, so the second way isn't needed. Tested on 1 Ja
 | The middle of the picture | the mean difference is under 1 of 255. Only the outer 30 px blend into the new sides |
 | A source that isn't there | 404 after 2 s, and nothing is made |
 
+### What step 3 found
+
+Looking at the drawn headlines showed two things that every status code missed. Both are fixed.
+
+| Test | Result |
+|---|---|
+| A headline whose second line uses a fallback font, such as "Glow in every single drop ♥", Arabic or Chinese | **cut to "Glow in every single dr…"**, and still a 200. The text box needs an explicit `height`. The line spacing has nothing to do with it |
+| A long word in wide capitals, such as `WWW.MAMMAMIAWOMENSWEAR.COM` | ran over the edge, so capitals count as wider |
+| 1:1 with a headline, on 5 stock ads | 4 keep the whole product. The "close" headphones lose their base |
+
 ## Design
 
 - **Principle:** store what is expensive, work out what is cheap. The fill is paid, slow and different every time, so it runs once and becomes a file. A headline, a crop and a file name are only words in an address, so they are never saved as pictures.
@@ -234,8 +244,8 @@ On a new branch, `headlines`, made from `main`, and not pushed. The nine `public
 
 - [x] 1. Commit this plan. Test the fill from a throwaway script outside the repo. (check: 1920 × 1080, private, the middle of the picture unchanged, no bars, and how long it takes)
 - [x] 2. Change the contract, plan the migration `headline` and read its SQL. Update `docs/data-model.md`. (check: on a throwaway PostgreSQL 16 server, a headline of 41 characters, an empty one, and one without its tone are refused)
-- [ ] 3. Write `lib/cloudinary/ad-urls.ts` and `lib/studio/headline.ts`. Add `scripts/check-looks.ts` with the texts, crops and names from the facts table. (check: every line answers 200, and a contact sheet of the stock ads in 3 shapes looks right)
-- [ ] 4. Add `setHeadline` and `addFill` to the data layer, the fill to `claimAd` and `completeAd`, and the new fields to `Ad`. Extend `check:credits` and `check:teams`. (check: every line passes)
+- [x] 3. Write `lib/cloudinary/ad-urls.ts` and `lib/studio/headline.ts`. Add `scripts/check-looks.ts` with the texts, crops and names from the facts table. (check: every line answers 200, and a contact sheet of the stock ads in 3 shapes looks right)
+- [x] 4. Add `setHeadline` and `addFill` to the data layer, the fill to `claimAd` and `completeAd`, and the new fields to `Ad`. Extend `check:credits` and `check:teams`. (check: every line passes)
 - [ ] 5. Add the fill to the job and the poll route, and the two actions. (check: a fill with a missing source fails and refunds in the real app, for free)
 - [ ] 6. Build the field, the 16:9 offer and its states, and add them to `/design-system`. (check: screenshots at 1440 and 390 px)
 - [ ] 7. Back up the hosted database, restore the backup to a local copy and try the migration there. Then run it on the hosted one. (check: counts and checksums of every old column are the same, and `migration status` is clean)

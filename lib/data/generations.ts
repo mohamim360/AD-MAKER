@@ -1,8 +1,7 @@
 import "server-only";
 import type { Caller } from "@/lib/auth";
-import { type Action, actions } from "@/lib/actions";
+import { type Action, actions, type JobAction, jobs } from "@/lib/actions";
 import type { FinishedAd } from "@/lib/cloudinary/ads";
-import type { Position } from "@/lib/studio/limits";
 import type { RetryAdsInput } from "@/lib/studio/schemas";
 import { db, type Tx } from "@/prisma/db";
 import { isSample } from "./images";
@@ -20,13 +19,14 @@ import { charge, refund, Refused, saveOnce, type SaveProblem } from "./ledger";
  */
 
 type NewAds = {
-  action: Action;
+  action: JobAction;
   chatId: string;
   messageId: string;
-  /** The product photo, or the ad that is edited. */
+  /** The product photo, or the ad that is edited or filled. */
   sourceAssetId: string;
   requestId: string;
-  positions: number[];
+  /** The places in the message's set. A fill has none, because it is part of an ad. */
+  positions: (number | null)[];
 };
 
 /** Charges for new ads and adds them to the to do list, in the caller's transaction. */
@@ -35,7 +35,7 @@ export async function addAds(
   { userId, workspaceId }: Caller,
   { action, positions, requestId, ...links }: NewAds,
 ): Promise<string[]> {
-  const { cost } = actions[action];
+  const { cost } = jobs[action];
   const chargedMonth = await charge(tx, userId, positions.length * cost);
   const ads = await tx.orm.public.Generation.createAll(
     positions.map((position) => ({
@@ -47,7 +47,7 @@ export async function addAds(
       status: "queued" as const,
       cost,
       chargedMonth,
-      idempotencyKey: `${requestId}:${position}`,
+      idempotencyKey: position === null ? requestId : `${requestId}:${position}`,
     })),
   );
   return ads.map(({ id }) => id);
@@ -100,9 +100,13 @@ export async function retryAds(
   );
 }
 
-/** Fills and upscales are other forms of an ad, and these jobs don't make them. */
+/** Makes a new ad. A failed fill isn't one, so it is asked for again with `fillSides`. */
 function isAction(action: string | undefined): action is Action {
   return action !== undefined && action in actions;
+}
+
+function isJob(action: string): action is JobAction {
+  return action in jobs;
 }
 
 /** queued → running. Null if another worker has it, or it isn't waiting any more. */
@@ -113,19 +117,19 @@ export async function claimAd(workspaceId: string, id: string) {
     .include("source")
     .first();
   // An attempt's action, words and picture never change, so only the status can be old here.
-  if (!ad || !isAction(ad.action)) return null;
+  if (!ad || !isJob(ad.action)) return null;
   const startedAt = new Date();
   const claimed = await Generation.where({
     id,
     workspaceId,
     status: "queued",
-  }).updateAndCount({ status: "running", model: actions[ad.action].label, startedAt });
+  }).updateAndCount({ status: "running", model: jobs[ad.action].label, startedAt });
   if (!claimed) return null;
   if (!ad.message || !ad.source) throw new Error(`Ad ${id} has no message or picture`);
   return {
     startedAt,
     action: ad.action,
-    position: ad.position as Position,
+    position: ad.position,
     words: ad.message.prompt,
     source: { publicId: ad.source.publicId, cloudinaryId: ad.source.cloudinaryId },
   };
@@ -154,6 +158,7 @@ export async function completeAd(
     });
     if (!ad?.chatId || !ad.sourceAssetId) return false;
     const source = await Asset.where({ id: ad.sourceAssetId, workspaceId }).first();
+    const isVersion = ad.position !== null;
     await Asset.create({
       ...picture,
       userId: ad.userId,
@@ -161,8 +166,9 @@ export async function completeAd(
       chatId: ad.chatId,
       kind: "generated",
       parentId: ad.sourceAssetId,
-      // A new version keeps the headline. A photo has none.
-      headline: source?.headline ?? null,
+      // A new version keeps the headline. A photo has none, and a fill shows the one of its ad.
+      headline: isVersion ? (source?.headline ?? null) : null,
+      headlineTone: isVersion ? (source?.headlineTone ?? null) : null,
       generationId: id,
     });
     return true;

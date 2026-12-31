@@ -1,3 +1,4 @@
+import type { Headline } from "@/lib/studio/headline";
 import type { Tool } from "@/lib/studio/limits";
 
 /** The shapes the studio is built on. Components import data types only from here. */
@@ -6,7 +7,7 @@ export type AdStatus = "queued" | "running" | "succeeded" | "failed";
 
 export type AdFormat = "square" | "portrait" | "wide";
 
-export type AdImage = { src: string; downloadUrl: string };
+export type AdImage = { src: string; downloadUrl: string; fileName: string };
 
 /** One address per format. An ad has no wide one until its sides are filled in. */
 export type AdImages = { square: AdImage; portrait: AdImage; wide: AdImage | null };
@@ -20,6 +21,10 @@ export type Ad = {
   refused: boolean;
   /** Null until the ad has succeeded. */
   images: AdImages | null;
+  /** Drawn on every image above. */
+  headline: Headline | null;
+  /** How far its 16:9 is, or null when nobody asked for one. */
+  fill: AdStatus | null;
 };
 
 export type Message = {

@@ -1,19 +1,23 @@
 import "server-only";
 import { connection } from "next/server";
 import type { Caller } from "@/lib/auth";
+import type { Picture } from "@/lib/cloudinary/ad-urls";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/photos";
+import { fileNameOf } from "@/lib/studio/file-name";
+import type { Headline } from "@/lib/studio/headline";
 import { isTool } from "@/lib/studio/limits";
 import type {
   EditAdInput,
+  FillSidesInput,
   GenerateAdsInput,
   SelectAdInput,
   StartChatInput,
 } from "@/lib/studio/schemas";
 import { db, type Tx } from "@/prisma/db";
 import { addAds } from "./generations";
-import { adImages, isSample, photoUrl } from "./images";
+import { adImages, isSample, photoUrl, sourceUrl } from "./images";
 import { monthOf, refund, Refused, saveOnce, type SaveProblem, UNTIL_BILLING } from "./ledger";
-import type { Account, Ad, Chat, ChatSummary, Message } from "./types";
+import type { Account, Ad, AdFormat, Chat, ChatSummary, Message } from "./types";
 
 /*
  * Every read and write the studio makes. The tables and their rules are in
@@ -37,6 +41,7 @@ function chatsOf({ workspaceId }: Caller) {
 /** The open space's messages, with everything their two bubbles show. */
 function messagesOf({ workspaceId }: Caller) {
   return db.orm.public.Message.where({ workspaceId })
+    .include("chat")
     .include("photo")
     .include("generations", (attempts) =>
       attempts
@@ -49,7 +54,7 @@ function messagesOf({ workspaceId }: Caller) {
 type MessageRow = NonNullable<Awaited<ReturnType<ReturnType<typeof messagesOf>["first"]>>>;
 type Attempt = MessageRow["generations"][number];
 
-/** One ad per place: its newest attempt. Fills and upscales have no place, so they are left out. */
+/** One ad per place: its newest attempt. Fills have no place, because they are part of an ad. */
 function placesOf(attempts: Attempt[]) {
   const places = new Map<number, Attempt>();
   for (const attempt of attempts) {
@@ -58,14 +63,33 @@ function placesOf(attempts: Attempt[]) {
   return [...places].sort(([a], [b]) => a - b).map(([, attempt]) => attempt);
 }
 
-function toAd({ id, status, failureReason, source, result }: Attempt): Ad {
+function headlineOf({ headline, headlineTone }: NonNullable<Attempt["result"]>): Headline | null {
+  return headline && headlineTone ? { text: headline, tone: headlineTone } : null;
+}
+
+function toAd(attempt: Attempt, row: MessageRow): Ad {
+  const { id, status, action, position, failureReason, source, result } = attempt;
+  // The newest one, because a failed fill can be asked for again.
+  const fill = row.generations.findLast(
+    (other) => other.action === "fill" && other.sourceAssetId === result?.id,
+  );
+  const headline = result && headlineOf(result);
+  const nameOf = (format: AdFormat) =>
+    fileNameOf({
+      headline: headline?.text ?? null,
+      chatTitle: row.chat.title,
+      place: action === "generate" ? position : null,
+      format,
+    });
   return {
     id,
     // Null for a new ad, because no attempt made the product photo.
     parentId: source?.generationId ?? null,
     status,
     refused: failureReason === "refused",
-    images: result && adImages(result.publicId),
+    images: result && adImages(result, { fill: fill?.result ?? null, headline, nameOf }),
+    headline,
+    fill: fill?.status ?? null,
   };
 }
 
@@ -85,7 +109,7 @@ function replyText(isEdit: boolean, ads: Ad[]) {
 function toReply(row: MessageRow): Message | null {
   const attempts = placesOf(row.generations);
   if (!attempts.length) return null;
-  const ads = attempts.map(toAd);
+  const ads = attempts.map((attempt) => toAd(attempt, row));
   return {
     id: row.id,
     author: "assistant",
@@ -101,7 +125,7 @@ function toReply(row: MessageRow): Message | null {
 /** What the user asked to change, and a picture of the version they started from. */
 function toEdit([first]: Attempt[]): Message["edit"] {
   if (!first?.source || !isTool(first.action)) return null;
-  return { tool: first.action, sourceUrl: adImages(first.source.publicId).square.src };
+  return { tool: first.action, sourceUrl: sourceUrl(first.source) };
 }
 
 function toBubbles(row: MessageRow): Message[] {
@@ -363,6 +387,73 @@ export async function editAd(
     },
     () => earlierSend(caller, requestId),
   );
+}
+
+/**
+ * Asks for the 16:9 of a finished ad. It belongs to the ad, so there is no new message and
+ * the chat stays where it is in the sidebar. When the ad has one already, or a teammate just
+ * asked for it, the database refuses the second row, and its charge with it.
+ */
+export async function fillSides(
+  caller: Caller,
+  { chatId, adId, requestId }: FillSidesInput,
+): Promise<Saved | SaveProblem> {
+  const { userId, workspaceId } = caller;
+  return saveOnce(
+    userId,
+    async (tx) => {
+      // Locked, so the chat can't be deleted halfway.
+      const chat = await tx.orm.public.Chat.where({ id: chatId, workspaceId, deletedAt: null })
+        .forNoKeyUpdate()
+        .first();
+      if (!chat) throw new Refused({ problem: "no chat" });
+      const source = await finishedAd(tx.orm, caller, chatId, adId);
+      if (!source?.generation?.messageId) throw new Refused({ problem: "no ad" });
+      if (isSample(source.publicId)) throw new Refused({ problem: "sample ad" });
+      const adIds = await addAds(tx, caller, {
+        action: "fill",
+        chatId,
+        messageId: source.generation.messageId,
+        sourceAssetId: source.id,
+        requestId,
+        positions: [null],
+      });
+      return { chatId, adIds };
+    },
+    async () => ({ chatId, adIds: [] }),
+  );
+}
+
+/** The picture a headline is drawn on. */
+export async function pictureOf(
+  caller: Caller,
+  { chatId, adId }: SelectAdInput,
+): Promise<{ picture: Picture } | SaveProblem> {
+  const chat = await chatsOf(caller).where({ id: chatId }).select("id").first();
+  const asset = chat && (await finishedAd(db.orm, caller, chatId, adId));
+  if (!asset) return { problem: "no ad" };
+  if (isSample(asset.publicId)) return { problem: "sample ad" };
+  const { publicId, width, height } = asset;
+  return { picture: { publicId, width, height } };
+}
+
+/**
+ * Changes the words on a finished ad, or takes them away with null. The picture stays as it
+ * is, because they are drawn on top. False if the ad is missing.
+ */
+export async function setHeadline(
+  caller: Caller,
+  { chatId, adId }: SelectAdInput,
+  headline: Headline | null,
+): Promise<boolean> {
+  const { workspaceId } = caller;
+  const asset = await finishedAd(db.orm, caller, chatId, adId);
+  if (!asset || isSample(asset.publicId)) return false;
+  const changed = await db.orm.public.Asset.where({ id: asset.id, workspaceId }).updateAndCount({
+    headline: headline?.text ?? null,
+    headlineTone: headline?.tone ?? null,
+  });
+  return changed === 1;
 }
 
 /** Remembers which finished ad is open. False if it is missing or not finished. */

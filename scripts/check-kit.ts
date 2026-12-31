@@ -4,6 +4,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import type { Caller } from "@/lib/auth";
+import { getChat } from "@/lib/data/chats";
 import { claimAd, completeAd } from "@/lib/data/generations";
 import { monthOf } from "@/lib/data/ledger";
 import { db } from "@/prisma/db";
@@ -63,6 +65,11 @@ export async function used(user: string, when = month) {
 }
 
 export const adsOf = (user: string) => Generation.where({ userId: user }).all();
+
+/** The ads of a chat, the way the studio shows them. */
+export async function shownAds(caller: Caller, chatId: string) {
+  return (await getChat(caller, chatId))?.messages.flatMap(({ ads }) => ads) ?? [];
+}
 
 export type Check = [name: string, prove: () => Promise<[boolean, string]>];
 type Result = { name: string; passed: boolean; found: string };

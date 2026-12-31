@@ -1,5 +1,6 @@
-import { signedAdUrls } from "@/lib/cloudinary/ads";
+import { adUrls, type Picture } from "@/lib/cloudinary/ad-urls";
 import { signedPhotoUrl } from "@/lib/cloudinary/photos";
+import type { Headline } from "@/lib/studio/headline";
 import type { AdFormat, AdImage, AdImages } from "./types";
 
 /*
@@ -26,19 +27,30 @@ export function photoUrl(publicId: string): string {
   return path ? `${path}.jpg` : signedPhotoUrl(publicId);
 }
 
-export function adImages(publicId: string): AdImages {
-  const path = samplePath(publicId);
-  if (!path) {
-    return {
-      square: signedAdUrls(publicId, "1:1"),
-      portrait: signedAdUrls(publicId, "4:5"),
-      // A 4:5 ad loses half its height at 16:9. The paid fill will make it properly.
-      wide: null,
-    };
-  }
-  const image = (format: AdFormat): AdImage => {
+type Looks = {
+  /** The stored 16:9 of the ad, if it has one. */
+  fill: Picture | null;
+  headline: Headline | null;
+  /** The name of a downloaded file, without its extension. */
+  nameOf: (format: AdFormat) => string;
+};
+
+export function adImages(ad: Picture, { fill, headline, nameOf }: Looks): AdImages {
+  const path = samplePath(ad.publicId);
+  const image = (format: AdFormat, picture = ad): AdImage => {
+    if (!path) return adUrls(picture, format, headline, nameOf(format));
     const src = `${path}-${format}.jpg`;
-    return { src, downloadUrl: src };
+    return { src, downloadUrl: src, fileName: `${nameOf(format)}.jpg` };
   };
-  return { square: image("square"), portrait: image("portrait"), wide: image("wide") };
+  return {
+    square: image("square"),
+    portrait: image("portrait"),
+    // A 4:5 ad loses half its height at 16:9, so there is none until its sides are filled.
+    wide: path ? image("wide") : fill && image("wide", fill),
+  };
+}
+
+/** The picture an edit started from. The AI never sees the headline, so neither does this. */
+export function sourceUrl(ad: Picture): string {
+  return adImages(ad, { fill: null, headline: null, nameOf: () => "ad" }).square.src;
 }
