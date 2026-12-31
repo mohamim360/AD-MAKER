@@ -37,9 +37,9 @@ npx prisma migration status            # check what is applied
 npx prisma@prev studio --url "$DATABASE_URL"   # browse the data, from a folder outside the project (Prisma 8 has no Studio)
 npx tsx prisma/seed.ts <Clerk user id>   # add the sample chats to one development account
 npm run check:uploads                  # prove Cloudinary refuses unsigned access and access from another user
-npm run setup:cloudinary               # create or fix the results upload preset (added with the first real ads)
-npm run check:provider                 # one real generation through the provider, and it asks first (added with the first real ads)
-npm run check:credits                  # prove double clicks, retries and races never overcharge, on the database (added with billing)
+npm run setup:cloudinary               # create or fix the upload preset for ads
+npm run check:provider                 # make one real ad for 6 Cloudinary credits, and it asks first
+npm run check:credits                  # prove double clicks, retries and races never overcharge, only on a database on this computer
 npm run sweep                          # resolve stuck jobs (added with failure handling)
 npm run audit:credits                  # check the credit invariant (added with failure handling)
 ```
@@ -66,8 +66,8 @@ Each kind of data has one source of truth. Ask before moving a responsibility.
 - **Studio data.** The studio reads and writes only through `lib/data/chats.ts`, and components import only types from `lib/data/types.ts`, so storage can change without touching them.
 - **Images.** Cloudinary makes and stores every pixel. All calls are in `lib/cloudinary/`, and jobs only call its start, check and find. There is no fake image provider.
 - **Photos.** They live at `users/<user id>/uploads/<photo id>`. The browser only sends the photo id and the server adds the caller's own user id, so nobody can name another user's photo. `lib/cloudinary/photos.ts` makes the signed upload tickets, confirms a photo before any save, and signs every address. Signed pictures skip Next.js's image optimizer (`unoptimized`), because it would keep a copy after a photo is deleted.
-- **Sample ads.** `prisma/seed.ts` adds five sample chats to one development account, and their pictures stay in `public/samples`, because they are stock pictures and no user's photos. Until real ads exist, Generate saves the photo and the prompt and starts nothing, and edit and Try again save nothing.
-- **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
+- **Sample ads.** `prisma/seed.ts` adds five sample chats to one development account, and their pictures stay in `public/samples`, because they are stock pictures and no user's photos. Edit is greyed out until its plan is built.
+- **Jobs.** `lib/jobs/ads.ts` runs them, `lib/data/generations.ts` moves their status, and `lib/data/ledger.ts` charges and refunds (the message first, then a conditional charge). Until billing is built, `UNTIL_BILLING` there is the limit (200 credits, 2 variations). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s. That route also finishes jobs a stopped server left, because the owner has the chat open.
 - **Actions.** `lib/actions/` maps each pill to its provider call and credit cost.
 - **UI.** Primitives are in `components/ui/` and tokens are in `app/globals.css` (`@theme`). No raw colors, fonts or radii anywhere else. Development only pages are named `page.dev.tsx`, because production then never builds them. `/design-system` shows every component and state.
 
@@ -125,7 +125,7 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 - **Seed and Studio.** Prisma 8 has no seed command and no Studio. Seed with a plain script that imports `db`, and browse data with Prisma 7's Studio from outside the project.
 - **Prisma Postgres URLs.** Use `postgres://…`. The `prisma+postgres://accelerate…` URLs are retired on 1 Dec 2026. A database from `npx create-db` is deleted after 72 hours unless you claim it.
 - **Cache Components and the clock.** Call `connection()` (from `next/server`) before `new Date()` or `randomUUID()` in a server render, inside a Suspense boundary. Reading the session with `auth()` is not enough.
-- **Image Generation.** It uses `image_to_image`, `"async": true`, one image per request, takes 20 to 40 s, and refers to the photo by its `asset_id`. It ignores the preset's `type`, so results land as public `upload` and the job renames them to `authenticated`. A repeat start to the same public id bills again. A key without upload permission returns a temporary image, which counts as a failure. A 403 "no active subscription" means the add on was never activated.
+- **Image Generation.** The model is `gpt-image-2.5-flare-edit`, because it keeps the product right for 6 Cloudinary credits and 30 s a picture. Always name the preset `admaker_ads`, because the default one overwrites. `MG_00706` means the photo wasn't found, and it is free, so use it to test failures. It uses `image_to_image`, `"async": true`, one image per request, and refers to the photo by its `asset_id`. It ignores the preset's `type`, so results land as public `upload` and the job renames them to `authenticated`. A repeat start to the same public id bills again. A key without upload permission returns a temporary image, which counts as a failure. A 403 "no active subscription" means the add on was never activated.
 - **Double billing.** An eager AI edit must match the delivered URL exactly, and saving results as new assets avoids this. `f_auto` and widths run the AI again on AI URLs.
 - **Silent failures.** A failed AI transformation that runs on request only shows in `X-Cld-Error`. Give up after 90 s and refund.
 - **Folders.** Check dynamic or fixed folder mode first. In fixed mode the folder is the public id's path, so there is no `asset_folder`, and the Admin API reports `folder`.

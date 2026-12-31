@@ -29,14 +29,11 @@ export const generateAdsSchema = z.object({
   photoId: photoId.nullable(),
 });
 
-export const editAdSchema = z.object({
+/** Failed ads of one set. */
+export const retryAdsSchema = z.object({
   requestId,
-  chatId: idSchema,
-  adId: idSchema,
-  prompt,
+  adIds: z.array(idSchema).min(1).max(Math.max(...VARIATIONS)),
 });
-
-export const retryAdSchema = z.object({ requestId, adId: idSchema });
 
 export const selectAdSchema = z.object({ chatId: idSchema, adId: idSchema });
 
@@ -48,7 +45,6 @@ export const deleteChatSchema = z.object({
 
 export type StartChatInput = z.infer<typeof startChatSchema>;
 export type GenerateAdsInput = z.infer<typeof generateAdsSchema>;
-export type EditAdInput = z.infer<typeof editAdSchema>;
-export type RetryAdInput = z.infer<typeof retryAdSchema>;
+export type RetryAdsInput = z.infer<typeof retryAdsSchema>;
 export type SelectAdInput = z.infer<typeof selectAdSchema>;
 export type DeleteChatInput = z.infer<typeof deleteChatSchema>;

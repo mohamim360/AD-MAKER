@@ -1,6 +1,12 @@
+import { after } from "next/server";
 import { requireApiUserId } from "@/lib/auth";
 import { getMessage } from "@/lib/data/chats";
+import { rescueAds } from "@/lib/jobs/ads";
+import { isFinished } from "@/lib/studio/ads";
 import { idSchema } from "@/lib/studio/schemas";
+
+/** Long enough to make an ad, when a stopped server left one behind. */
+export const maxDuration = 120;
 
 /** The studio asks this every 2 seconds while a message has unfinished ads. */
 export async function GET(
@@ -11,5 +17,6 @@ export async function GET(
   const id = idSchema.safeParse((await params).messageId);
   const message = id.success ? await getMessage(userId, id.data) : null;
   if (!message) return Response.json({ error: "Not found" }, { status: 404 });
+  if (!message.ads.every(isFinished)) after(() => rescueAds(userId, message.id));
   return Response.json(message, { headers: { "Cache-Control": "no-store" } });
 }

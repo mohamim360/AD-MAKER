@@ -50,7 +50,7 @@ export function Header({ active, hrefs, credits, className }: HeaderProps) {
             <Zap aria-hidden className="size-5 fill-brand text-brand" strokeWidth={1} />
             <span>
               {credits}
-              <span className="max-lg:sr-only"> credits</span>
+              <span className="max-lg:sr-only">{credits === 1 ? " credit" : " credits"}</span>
             </span>
           </Pill>
         )}

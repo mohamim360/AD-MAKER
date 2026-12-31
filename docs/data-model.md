@@ -296,4 +296,3 @@ None of these change a table today.
 - **Photo library.** Look at this again when fingerprints show many people uploading the same photo in several chats. It would move photos from the chat to the user, and change the rules for the same chat and for deleting.
 - **Headline length.** Decide it in the headline plan, and check it in the database as well.
 - **Merged accounts.** Clerk can merge two users and send `user.merged`. AdMaker never merges users, so this is not handled.
-- **Generate checks the plan.** Today only the first send checks the plan's variation limit. The real `generateAds` must apply it too.

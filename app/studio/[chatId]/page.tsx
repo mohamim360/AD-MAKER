@@ -6,6 +6,9 @@ import { idSchema } from "@/lib/studio/schemas";
 import { ChatWorkspace } from "../_parts/chat-workspace";
 import { WorkspaceFallback } from "../_parts/fallbacks";
 
+/** The studio's actions keep making ads after they answer, for up to 90 seconds. */
+export const maxDuration = 120;
+
 type Params = PageProps<"/studio/[chatId]">["params"];
 
 async function OpenChat({ params }: { params: Params }) {

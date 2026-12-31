@@ -5,6 +5,7 @@ import type { AdStatus } from "@/lib/data/types";
 import { cx } from "./cx";
 import { Glow } from "./glow";
 import type { IconType } from "./icons";
+import { isSigned } from "./signed";
 
 const looks: Record<
   Exclude<AdStatus, "succeeded"> | "empty",
@@ -77,7 +78,16 @@ export function AdTile({
           look?.className,
         )}
       >
-        {src && <Image src={src} alt="" fill sizes="160px" className="object-cover" />}
+        {src && (
+          <Image
+            src={src}
+            alt=""
+            fill
+            sizes="160px"
+            unoptimized={isSigned(src)}
+            className="object-cover"
+          />
+        )}
         {status === "running" && <Sweep />}
       </span>
       {look && Icon && (
@@ -142,6 +152,7 @@ export function AdStage({
             fill
             loading="eager"
             sizes="(min-width: 1024px) 432px, 100vw"
+            unoptimized={isSigned(src)}
             className="object-cover"
           />
         )}

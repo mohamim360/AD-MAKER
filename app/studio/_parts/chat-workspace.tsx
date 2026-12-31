@@ -1,13 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { ChoicePill } from "@/components/ui/choice-pill";
 import { cx } from "@/components/ui/cx";
 import type { Chat } from "@/lib/data/types";
-import { leadAd, newestAds } from "@/lib/studio/ads";
+import { failedAds, isFinished, leadAd, newestAds } from "@/lib/studio/ads";
 import { defaultFormat } from "@/lib/studio/formats";
-import { retryAd, selectAd } from "../actions";
+import { retryAds, selectAd } from "../actions";
 import { Composer } from "./composer";
 import { Conversation } from "./conversation";
 import { Preview } from "./preview";
@@ -35,6 +35,7 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const messageCount = messages.length;
+  const router = useRouter();
 
   const ads = messages.flatMap((message) => message.ads);
   const selected =
@@ -45,11 +46,22 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
     message.ads.some((ad) => ad === selected),
   );
 
+  // Try again shows up below a set when it fails, so that scrolls to the end too.
+  const canRetryNewest = failedAds(newestAds(messages)).length > 0;
+
   // Phones scroll the page and desktop scrolls the panel. This moves whichever it is.
   useEffect(() => {
     if (view === "chat") endRef.current?.scrollIntoView({ block: "end" });
     else window.scrollTo({ top: 0 });
-  }, [view, messageCount]);
+  }, [view, messageCount, canRetryNewest]);
+
+  // A failed ad gives its credit back, and only the server knows the header's new number.
+  const allFinished = ads.every(isFinished);
+  const wasMaking = useRef(false);
+  useEffect(() => {
+    if (wasMaking.current && allFinished) router.refresh();
+    wasMaking.current = !allFinished;
+  }, [allFinished, router]);
 
   function select(messageId: string, index: number) {
     const ad = messages.find((message) => message.id === messageId)?.ads[index];
@@ -58,12 +70,6 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
     retry.setError(null);
     // Only remembers the choice for next time, so a failure changes nothing on screen.
     if (ad?.status === "succeeded") selectAd({ chatId: chat.id, adId: ad.id }).catch(() => {});
-  }
-
-  function edit() {
-    // The prompt box is hidden on phones until the chat shows, and only then takes focus.
-    flushSync(() => setView("chat"));
-    promptRef.current?.focus();
   }
 
   return (
@@ -108,7 +114,6 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
               setPicked(null);
               setView("chat");
             }}
-            onEdit={edit}
             onResize={() => {
               setResizing(true);
               setView("preview");
@@ -125,8 +130,7 @@ export function ChatWorkspace({ chat }: { chat: Chat }) {
         onFormat={setFormat}
         resizing={resizing}
         onResize={() => setResizing(!resizing)}
-        onEdit={edit}
-        onRetry={() => selected && retry.send(retryAd, { adId: selected.id })}
+        onRetry={() => selected && retry.send(retryAds, { adIds: [selected.id] })}
         retrying={retry.pending}
         error={retry.error}
         className={cx(view !== "preview" && "max-lg:hidden")}
