@@ -163,11 +163,24 @@ export async function getChat(caller: Caller, chatId: string): Promise<Chat | nu
     .all();
   return {
     id: chat.id,
+    workspaceId: chat.workspaceId,
     title: chat.title,
     variations: chat.variations,
     selectedAdId: chat.selectedAsset?.generationId ?? null,
     messages: messages.flatMap(toBubbles),
+    attempts: messages.reduce((sum, { generations }) => sum + generations.length, 0),
   };
+}
+
+/** `Chat.attempts` alone, to see if anything is new. Null when the chat is gone. */
+export async function countAttempts(caller: Caller, chatId: string): Promise<number | null> {
+  await connection();
+  const chat = await chatsOf(caller)
+    .where({ id: chatId })
+    .select("id")
+    .include("generations", (attempts) => attempts.count())
+    .first();
+  return chat && chat.generations;
 }
 
 /** The studio's reply to one message, which is the bubble that changes while ads are made. */

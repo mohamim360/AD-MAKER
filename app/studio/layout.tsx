@@ -6,6 +6,7 @@ import { getAccount, listChats } from "@/lib/data/chats";
 import { headerLinks } from "@/lib/links";
 import { ChatSidebar } from "./_parts/chat-sidebar";
 import { SidebarFallback } from "./_parts/fallbacks";
+import { SameWorkspace } from "./_parts/same-workspace";
 
 export const metadata: Metadata = { title: "Studio · AdMaker" };
 
@@ -15,7 +16,13 @@ async function AccountHeader() {
 }
 
 async function Chats() {
-  return <ChatSidebar chats={await listChats(await requireCaller())} />;
+  const caller = await requireCaller();
+  return (
+    <>
+      <SameWorkspace workspaceId={caller.workspaceId} />
+      <ChatSidebar chats={await listChats(caller)} />
+    </>
+  );
 }
 
 export default function StudioLayout({ children }: LayoutProps<"/studio">) {

@@ -1,50 +1,79 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { Message } from "@/lib/data/types";
+import { useEffect, useEffectEvent, useState } from "react";
+import type { Chat, ChatNews, Message, People } from "@/lib/data/types";
 import { isFinished } from "@/lib/studio/ads";
+import { useTab } from "./use-tab";
 
-const POLL_MS = 2_000;
-const TIMEOUT_MS = 10_000;
+/** While an ad is made. */
+const AD_POLL_MS = 2_000;
+/** For teammates' prompts, while the chat is on screen. */
+const TEAM_POLL_MS = 5_000;
 
-/** The current message, or null if it is gone. */
-async function fetchMessage(id: string, signal: AbortSignal): Promise<Message | null> {
-  const response = await fetch(`/api/messages/${encodeURIComponent(id)}`, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
-  });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`Status ${response.status}`);
-  return response.json();
-}
+type LiveChat = {
+  /** The render this started from. */
+  chat: Chat;
+  messages: Message[];
+  people: People | null;
+  attempts: number;
+  /** Replies polled since then. */
+  updates: Map<string, Message>;
+  gone: boolean;
+};
 
-/** The chat's messages, kept fresh while any of their ads are unfinished. */
-export function useLiveMessages(fromServer: Message[]) {
-  const [live, setLive] = useState({
-    fromServer,
-    updates: new Map<string, Message>(),
-  });
+const startFrom = (chat: Chat, people: People | null): LiveChat => ({
+  chat,
+  messages: chat.messages,
+  people,
+  attempts: chat.attempts,
+  updates: new Map(),
+  gone: false,
+});
+
+/**
+ * The chat's messages, kept fresh while any of their ads are unfinished, and in a team chat
+ * for as long as it is on screen. `onNews` runs just before a teammate's change shows up,
+ * and says if there is a new prompt.
+ */
+export function useLiveMessages(
+  chat: Chat,
+  peopleFromServer: People | null,
+  onNews: (isPrompt: boolean) => void,
+) {
+  const [live, setLive] = useState(() => startFrom(chat, peopleFromServer));
   const [offline, setOffline] = useState(false);
+  const { workspaceId, ask } = useTab();
 
   // A new render from the server is newer than anything polled before it.
-  if (live.fromServer !== fromServer) setLive({ fromServer, updates: new Map() });
+  if (live.chat !== chat) setLive(startFrom(chat, peopleFromServer));
 
-  const messages = fromServer.map((message) => live.updates.get(message.id) ?? message);
+  const { people, attempts, gone } = live;
+  const messages = live.messages.map((message) => live.updates.get(message.id) ?? message);
   const unfinished = messages
     .filter((message) => !message.ads.every(isFinished))
     .map((message) => message.id)
     .join(",");
+  // While the tab switches to another team, this chat is no longer its to ask about.
+  const isHere = workspaceId === chat.workspaceId;
+  const isShared = isHere && people !== null && !gone;
 
   useEffect(() => {
-    if (!unfinished) return;
+    if (!isHere || !unfinished) return;
     const controller = new AbortController();
     const { signal } = controller;
-    let timer = setTimeout(poll, POLL_MS);
+    let timer = setTimeout(poll, AD_POLL_MS);
+
+    /** The current reply, or null if it is gone. */
+    async function askFor(id: string): Promise<Message | null> {
+      const response = await ask(`/api/messages/${encodeURIComponent(id)}`, signal);
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`Status ${response.status}`);
+      return response.json();
+    }
 
     async function poll() {
       try {
-        const answers = await Promise.all(
-          unfinished.split(",").map((id) => fetchMessage(id, signal)),
-        );
+        const answers = await Promise.all(unfinished.split(",").map(askFor));
         if (signal.aborted) return;
         const found = answers.filter((message) => message !== null);
         setOffline(false);
@@ -60,14 +89,55 @@ export function useLiveMessages(fromServer: Message[]) {
         if (signal.aborted) return;
         setOffline(true);
       }
-      timer = setTimeout(poll, POLL_MS);
+      timer = setTimeout(poll, AD_POLL_MS);
     }
 
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [fromServer, unfinished]);
+  }, [chat, isHere, unfinished, ask]);
 
-  return { messages, offline: offline && unfinished !== "" };
+  const showNews = useEffectEvent((news: ChatNews) => {
+    const known = new Set(messages.map(({ id }) => id));
+    onNews(news.messages.some(({ id }) => !known.has(id)));
+    setLive((state) => ({ ...state, ...news, updates: new Map() }));
+  });
+
+  useEffect(() => {
+    if (!isShared) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer = setTimeout(poll, TEAM_POLL_MS);
+    let asking = false;
+
+    async function poll() {
+      clearTimeout(timer);
+      if (asking || document.visibilityState !== "visible") return;
+      asking = true;
+      try {
+        const response = await ask(`/api/chats/${chat.id}?seen=${attempts}`, signal);
+        if (response.status === 404) return setLive((state) => ({ ...state, gone: true }));
+        if (!response.ok) throw new Error(`Status ${response.status}`);
+        const news: ChatNews | null = response.status === 204 ? null : await response.json();
+        if (signal.aborted) return;
+        if (news) showNews(news);
+        setOffline(false);
+      } catch {
+        if (signal.aborted) return;
+        setOffline(true);
+      }
+      asking = false;
+      timer = setTimeout(poll, TEAM_POLL_MS);
+    }
+
+    // It stops while the tab is hidden, and asks at once when it is back.
+    document.addEventListener("visibilitychange", poll, { signal });
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [chat, isShared, attempts, ask]);
+
+  return { messages, people, gone, offline: offline && (isShared || unfinished !== "") };
 }

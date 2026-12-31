@@ -53,6 +53,9 @@ export const deleteChatSchema = z.object({
   openChatId: idSchema.nullable(),
 });
 
+/** How many attempts the browser knows of, from the address. */
+export const seenSchema = z.coerce.number().int().min(0);
+
 export type StartChatInput = z.infer<typeof startChatSchema>;
 export type GenerateAdsInput = z.infer<typeof generateAdsSchema>;
 export type EditAdInput = z.infer<typeof editAdSchema>;
