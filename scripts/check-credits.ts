@@ -32,6 +32,9 @@ function newUser() {
   return user;
 }
 
+/** Someone with no team open. */
+const me = (userId: string) => ({ userId, workspaceId: userId, isAdmin: false });
+
 const photoOf = (user: string) => ({
   publicId: `users/${user}/uploads/${randomUUID()}`,
   cloudinaryId: "check",
@@ -57,7 +60,7 @@ function made<Saved extends object>(answer: Saved): Exclude<Saved, { problem: un
 
 async function newChat(user = newUser()) {
   const send = { requestId: randomUUID(), prompt: "An ad", variations: 2 as const };
-  return { user, ...made(await startChat(user, send, photoOf(user))) };
+  return { user, ...made(await startChat(me(user), send, photoOf(user))) };
 }
 
 /** A chat whose first ad failed and whose second is finished. */
@@ -116,7 +119,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
     const user = newUser();
     const send = { requestId: randomUUID(), prompt: "An ad", variations: 2 as const };
     const photo = photoOf(user);
-    const answers = await Promise.all([1, 2, 3].map(() => startChat(user, send, photo)));
+    const answers = await Promise.all([1, 2, 3].map(() => startChat(me(user), send, photo)));
     const chats = new Set(answers.map((answer) => made(answer).chatId)).size;
     const started = answers.flatMap((answer) => made(answer).adIds).length;
     return [chats === 1 && started === 2 && (await used(user)) === 2, `${chats} chat, ${started} ads started, ${await used(user)} used`];
@@ -126,7 +129,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
     await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits - 6 });
     const answers = await Promise.all(
       Array.from({ length: 10 }, () =>
-        addMessage(user, { chatId, prompt: "More", requestId: randomUUID() }, null),
+        addMessage(me(user), { chatId, prompt: "More", requestId: randomUUID() }, null),
       ),
     );
     const refused = answers.filter((answer) => "problem" in answer && answer.problem === "no credits");
@@ -139,7 +142,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   ["A user without enough credits is told how many are left", async () => {
     const { user, chatId } = await newChat();
     await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits - 1 });
-    const answer = await addMessage(user, { chatId, prompt: "More", requestId: randomUUID() }, null);
+    const answer = await addMessage(me(user), { chatId, prompt: "More", requestId: randomUUID() }, null);
     await Usage.where({ userId: user, month }).updateAndCount({ used: 2 });
     const right = "problem" in answer && answer.problem === "no credits" && answer.left === 1 && answer.needed === 2;
     return [right, JSON.stringify(answer)];
@@ -186,7 +189,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   }],
   ["Try again keeps the finished ad and adds one in the failed place", async () => {
     const { user, failed, finished } = await halfFailed();
-    const { adIds } = made(await retryAds(user, { requestId: randomUUID(), adIds: [failed] }));
+    const { adIds } = made(await retryAds(me(user), { requestId: randomUUID(), adIds: [failed] }));
     const ads = await adsOf(user);
     const place = (id: string) => ads.find((ad) => ad.id === id)?.position;
     const kept = ads.find((ad) => ad.id === finished)?.status === "succeeded";
@@ -195,7 +198,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   ["Three tabs retrying one ad make and charge one", async () => {
     const { user, failed } = await halfFailed();
     const answers = await Promise.all(
-      [1, 2, 3].map(() => retryAds(user, { requestId: randomUUID(), adIds: [failed] })),
+      [1, 2, 3].map(() => retryAds(me(user), { requestId: randomUUID(), adIds: [failed] })),
     );
     const started = answers.flatMap((answer) => made(answer).adIds).length;
     return [started === 1 && (await used(user)) === 2, `${started} started, ${await used(user)} used`];
@@ -204,7 +207,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
     const { user, failed, finished } = await halfFailed();
     const tries = [[finished], [randomUUID()], [failed, finished], [failed, failed, finished]];
     const answers = await Promise.all(
-      tries.map((adIds) => retryAds(user, { requestId: randomUUID(), adIds })),
+      tries.map((adIds) => retryAds(me(user), { requestId: randomUUID(), adIds })),
     );
     const refused = answers.filter((answer) => "problem" in answer && answer.problem === "no ad").length;
     return [refused === tries.length && (await used(user)) === 1, `${refused} of ${tries.length} refused`];
@@ -213,8 +216,8 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
     const { user, chatId, failed, adIds } = await halfFailed();
     const other = (await newChat()).user;
     const [retried, sent, ...worked] = await Promise.all([
-      retryAds(other, { requestId: randomUUID(), adIds: [failed] }),
-      addMessage(other, { chatId, prompt: "Mine now", requestId: randomUUID() }, null),
+      retryAds(me(other), { requestId: randomUUID(), adIds: [failed] }),
+      addMessage(me(other), { chatId, prompt: "Mine now", requestId: randomUUID() }, null),
       claimAd(other, adIds[0]),
       completeAd(other, adIds[0], pictureOf(randomUUID())),
       failAd(other, adIds[0], "timeout"),
@@ -225,7 +228,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   ["Deleting a chat while its ads are claimed refunds only the waiting ones", async () => {
     const { user, chatId, adIds } = await newChat();
     const [, ...claims] = await Promise.all([
-      deleteChat(user, chatId),
+      deleteChat(me(user), chatId),
       ...adIds.map((id) => claimAd(user, id)),
     ]);
     const running = claims.filter(Boolean).length;
@@ -237,7 +240,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
     await Chat.where({ id: chatId, userId: user }).updateAndCount({ selectedAssetId: source?.id });
     const found: string[] = [];
     for (const tool of TOOLS) {
-      const { adIds: [version, ...more] } = made(await editAd(user, edit(id, tool)));
+      const { adIds: [version, ...more] } = made(await editAd(me(user), edit(id, tool)));
       const job = await claimAd(user, version);
       if (!more.length && job?.action === tool && job.source.publicId === source?.publicId) found.push(tool);
     }
@@ -247,7 +250,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   ["A double click on an edit makes one version", async () => {
     const { user, edit } = await finishedAd();
     const send = edit();
-    const answers = await Promise.all([1, 2, 3].map(() => editAd(user, send)));
+    const answers = await Promise.all([1, 2, 3].map(() => editAd(me(user), send)));
     const started = answers.flatMap((answer) => made(answer).adIds).length;
     return [started === 1 && (await used(user)) === 3, `${started} started, ${await used(user)} used`];
   }],
@@ -255,7 +258,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
     const { user, id, edit } = await finishedAd();
     await Asset.where({ userId: user, generationId: id }).updateAndCount({ headline: "Bloom" });
     const finish = async (from: string) => {
-      const { adIds: [version] } = made(await editAd(user, edit(from)));
+      const { adIds: [version] } = made(await editAd(me(user), edit(from)));
       await claimAd(user, version);
       await completeAd(user, version, pictureOf(version));
       return version;
@@ -272,17 +275,17 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   }],
   ["Two edits of one ad at once make two versions", async () => {
     const { user, edit } = await finishedAd();
-    const answers = await Promise.all([edit(), edit()].map((send) => editAd(user, send)));
+    const answers = await Promise.all([edit(), edit()].map((send) => editAd(me(user), send)));
     const started = answers.flatMap((answer) => made(answer).adIds).length;
     return [started === 2 && (await used(user)) === 4, `${started} started, ${await used(user)} used`];
   }],
   ["A failed edit gives its credit back, and Try again keeps its tool and picture", async () => {
     const { user, id, edit } = await finishedAd();
-    const { adIds: [failed] } = made(await editAd(user, edit(id, "remove")));
+    const { adIds: [failed] } = made(await editAd(me(user), edit(id, "remove")));
     await claimAd(user, failed);
     await failAd(user, failed, "service_error");
     const after = await used(user);
-    const { adIds: [again] } = made(await retryAds(user, { requestId: randomUUID(), adIds: [failed] }));
+    const { adIds: [again] } = made(await retryAds(me(user), { requestId: randomUUID(), adIds: [failed] }));
     const job = await claimAd(user, again);
     const same = job?.action === "remove" && job.source.publicId === `generations/${id}` && job.words === "Warmer light";
     return [after === 2 && same && (await used(user)) === 3, `${after} used after the refund, then ${job?.action} for ${await used(user)}`];
@@ -293,11 +296,11 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
     const elsewhere = await newChat(user);
     const [waiting] = elsewhere.adIds;
     const answers = await Promise.all([
-      editAd(other.user, edit()),
-      editAd(other.user, other.edit(id)),
-      editAd(user, { ...edit(), chatId: elsewhere.chatId }),
-      editAd(user, { ...edit(waiting), chatId: elsewhere.chatId }),
-      editAd(user, edit(randomUUID())),
+      editAd(me(other.user), edit()),
+      editAd(me(other.user), other.edit(id)),
+      editAd(me(user), { ...edit(), chatId: elsewhere.chatId }),
+      editAd(me(user), { ...edit(waiting), chatId: elsewhere.chatId }),
+      editAd(me(user), edit(randomUUID())),
     ]);
     const found = answers.map((answer) => ("problem" in answer ? answer.problem : "allowed")).join(", ");
     return [found === "no chat, no ad, no ad, no ad, no ad" && (await used(user)) === 4 && (await used(other.user)) === 2, found];
@@ -305,10 +308,10 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   ["An edit without credits, or of a sample, saves nothing", async () => {
     const { user, edit } = await finishedAd();
     await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits });
-    const poor = await editAd(user, edit());
+    const poor = await editAd(me(user), edit());
     await Usage.where({ userId: user, month }).updateAndCount({ used: 2 });
     await Asset.where({ userId: user, kind: "generated" }).updateAndCount({ publicId: `samples/${randomUUID()}/ads/x` });
-    const sample = await editAd(user, edit());
+    const sample = await editAd(me(user), edit());
     const found = [poor, sample].map((answer) => ("problem" in answer ? answer.problem : "allowed")).join(", ");
     const messages = (await Message.where({ userId: user }).all()).length;
     return [found === "no credits, sample ad" && messages === 1 && (await used(user)) === 2, `${found}, ${messages} message`];
@@ -316,7 +319,7 @@ const checks: [string, () => Promise<[boolean, string]>][] = [
   ["A sample's stock picture starts nothing", async () => {
     const { user, chatId } = await newChat();
     await Asset.where({ userId: user }).updateAndCount({ publicId: `samples/${randomUUID()}/products/x` });
-    const answer = await addMessage(user, { chatId, prompt: "More", requestId: randomUUID() }, null);
+    const answer = await addMessage(me(user), { chatId, prompt: "More", requestId: randomUUID() }, null);
     return ["problem" in answer && answer.problem === "no photo" && (await used(user)) === 2, JSON.stringify(answer)];
   }],
   ["Only ads that a stopped server left behind are rescued", async () => {

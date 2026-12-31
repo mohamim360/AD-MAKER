@@ -40,6 +40,8 @@ export type ChatSummary = {
   thumbnailUrl: string | null;
   /** ISO date. */
   updatedAt: string;
+  /** The person who started it and the team's admins can delete it. */
+  canDelete: boolean;
 };
 
 export type Chat = {

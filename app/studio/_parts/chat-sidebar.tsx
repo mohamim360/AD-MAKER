@@ -53,7 +53,13 @@ function ChatList({ chats, openChatId, onNavigate }: ChatListProps) {
                   active={active}
                   onClick={onNavigate}
                   menu={
-                    <ChatMenu chatId={chat.id} title={chat.title} openChatId={openChatId} />
+                    chat.canDelete && (
+                      <ChatMenu
+                        chatId={chat.id}
+                        title={chat.title}
+                        openChatId={openChatId}
+                      />
+                    )
                   }
                 />
                 {active ? <div className="h-2.75" /> : <Divider className="my-1.25" />}

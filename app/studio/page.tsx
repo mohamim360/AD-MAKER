@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { requireUserId } from "@/lib/auth";
+import { requireCaller } from "@/lib/auth";
 import { getAccount } from "@/lib/data/chats";
 import { WorkspaceFallback } from "./_parts/fallbacks";
 import { NewChat } from "./_parts/new-chat";
@@ -8,8 +8,8 @@ import { NewChat } from "./_parts/new-chat";
 export const maxDuration = 120;
 
 async function EmptyStudio() {
-  const userId = await requireUserId();
-  const { maxVariations } = await getAccount(userId);
+  const caller = await requireCaller();
+  const { maxVariations } = await getAccount(caller);
   return <NewChat maxVariations={maxVariations} />;
 }
 
