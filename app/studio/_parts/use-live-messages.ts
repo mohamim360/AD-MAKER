@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Chat, ChatNews, Message, People } from "@/lib/data/types";
-import { isFinished } from "@/lib/studio/ads";
+import { isSettled } from "@/lib/studio/ads";
 import { useTab } from "./use-tab";
 
 /** While an ad is made. */
@@ -31,9 +31,9 @@ const startFrom = (chat: Chat, people: People | null): LiveChat => ({
 });
 
 /**
- * The chat's messages, kept fresh while any of their ads are unfinished, and in a team chat
- * for as long as it is on screen. `onNews` runs just before a teammate's change shows up,
- * and says if there is a new prompt.
+ * The chat's messages, kept fresh while any of their ads or fills are unfinished, and in a
+ * team chat for as long as it is on screen. `onNews` runs just before a teammate's change
+ * shows up, and says if there is a new prompt.
  */
 export function useLiveMessages(
   chat: Chat,
@@ -50,7 +50,7 @@ export function useLiveMessages(
   const { people, attempts, gone } = live;
   const messages = live.messages.map((message) => live.updates.get(message.id) ?? message);
   const unfinished = messages
-    .filter((message) => !message.ads.every(isFinished))
+    .filter((message) => !message.ads.every(isSettled))
     .map((message) => message.id)
     .join(",");
   // While the tab switches to another team, this chat is no longer its to ask about.

@@ -1,7 +1,7 @@
 import "server-only";
 import { setTimeout as wait } from "node:timers/promises";
 import { promptFor } from "@/lib/actions";
-import { checkAd, findAd, startAd } from "@/lib/cloudinary/ads";
+import { checkAd, fillAd, findAd, startAd } from "@/lib/cloudinary/ads";
 import {
   abandonedAds,
   claimAd,
@@ -9,9 +9,10 @@ import {
   failAd,
   noteTask,
 } from "@/lib/data/generations";
+import type { Position } from "@/lib/studio/limits";
 
 /*
- * Makes the ads on the to do list. It runs in `after()`, so it dies with the server. That
+ * Makes the ads on the to do list, and the 16:9 of finished ones. It runs in `after()`, so it dies with the server. That
  * is safe, because everything it needs is saved before it starts: `rescueAds` finishes or
  * refunds what is left.
  *
@@ -37,13 +38,18 @@ async function runAd(workspaceId: string, id: string) {
   if (!ad) return;
   const deadline = ad.startedAt.getTime() + DEADLINE_MS;
 
-  const start = await startAd({
-    generationId: id,
-    action: ad.action,
-    prompt: promptFor(ad.action, ad.words, ad.position),
-    source: ad.source,
-  });
+  const { action, source, words, position } = ad;
+  const start =
+    action === "fill"
+      ? await fillAd(id, source.publicId)
+      : await startAd({
+          generationId: id,
+          action,
+          prompt: promptFor(action, words, position as Position),
+          source,
+        });
   if (start.state === "failed") return failAd(workspaceId, id, start.reason);
+  if (start.state === "made") return completeAd(workspaceId, id, start.picture);
   if (start.state === "started") await noteTask(workspaceId, id, start.taskId);
 
   const pause = start.state === "started" ? CHECK_EVERY_MS : LOOK_EVERY_MS;

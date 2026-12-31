@@ -1,0 +1,156 @@
+[
+  {
+    "id": "column.public.Asset.headlineTone",
+    "label": "Add column \"headlineTone\" to \"Asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "headlineTone",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"headlineTone\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "headlineTone"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"headlineTone\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"headlineTone\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" ADD COLUMN \"headlineTone\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"headlineTone\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "headlineTone"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"headlineTone\" on \"Asset\""
+        }
+      },
+      {
+        "description": "verify column \"headlineTone\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "headlineTone",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Asset.Asset_headlineTone_check_8a6981ee",
+    "label": "Add check constraint \"Asset_headlineTone_check_8a6981ee\" on \"Asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Asset_headlineTone_check_8a6981ee",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Asset_headlineTone_check_8a6981ee\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Asset_headlineTone_check_8a6981ee",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Asset_headlineTone_check_8a6981ee\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Asset_headlineTone_check_8a6981ee\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" ADD CONSTRAINT \"Asset_headlineTone_check_8a6981ee\" CHECK (\"headlineTone\" IN ('dark', 'light'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Asset_headlineTone_check_8a6981ee\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Asset_headlineTone_check_8a6981ee",
+          "public",
+          "\"public\".\"Asset\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Asset.asset_headline_9d3c4387",
+    "label": "Add check constraint \"asset_headline_9d3c4387\" on \"Asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "asset_headline_9d3c4387",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"asset_headline_9d3c4387\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "asset_headline_9d3c4387",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"asset_headline_9d3c4387\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"asset_headline_9d3c4387\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" ADD CONSTRAINT \"asset_headline_9d3c4387\" CHECK ((\"headline\" IS NULL) = (\"headlineTone\" IS NULL) AND (\"headline\" IS NULL OR char_length(\"headline\") BETWEEN 1 AND 40))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"asset_headline_9d3c4387\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "asset_headline_9d3c4387",
+          "public",
+          "\"public\".\"Asset\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

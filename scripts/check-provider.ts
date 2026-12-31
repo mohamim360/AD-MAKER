@@ -4,9 +4,10 @@
  *   npm run check:provider              a new ad from a product photo, 6 Cloudinary credits
  *   npm run check:provider -- remove    a new version of a stock ad, 1 credit
  *                                       (also edit and background)
+ *   npm run check:provider -- fill      the 16:9 of a stock ad, 0 credits, and 0.05 of the
+ *                                       plan's monthly credits
  *
- * It asks first, because it spends Image Generation credits. The refusals at the start are
- * free. It deletes the files it made in Cloudinary and leaves the picture on this computer.
+ * It asks first, because it spends credits. The refusals at the start are free. It deletes the files it made in Cloudinary and leaves the picture on this computer.
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
@@ -16,13 +17,16 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
-import { type Action, promptFor } from "@/lib/actions";
+import { type JobAction, promptFor } from "@/lib/actions";
+import { adUrls } from "@/lib/cloudinary/ad-urls";
 import {
   adPublicId,
   checkAd,
+  type Filled,
+  fillAd,
   findAd,
   type Progress,
-  signedAdUrls,
+  type Started,
   startAd,
 } from "@/lib/cloudinary/ads";
 import { account, cloudinary } from "@/lib/cloudinary/client";
@@ -31,13 +35,15 @@ import { TOOLS } from "@/lib/studio/limits";
 
 const GIVE_UP_MS = 180_000;
 
-const action: Action = TOOLS.find((tool) => process.argv.includes(tool)) ?? "generate";
+const action: JobAction =
+  (["fill", ...TOOLS] as const).find((name) => process.argv.includes(name)) ?? "generate";
 /** The stock ad has a glass ring behind the bottle. */
-const words: Record<Action, string> = {
+const words: Record<JobAction, string> = {
   generate: "Luxurious, modern, minimal. Soft light and white flowers.",
   edit: "Make the light warmer, like a sunset.",
   background: "A white marble shelf in a bright bathroom.",
   remove: "the glass ring behind the bottle",
+  fill: "",
 };
 const picture =
   action === "generate"
@@ -67,14 +73,21 @@ async function agreed() {
   return answer.trim().toLowerCase() === "yes";
 }
 
+type Source = { publicId: string; cloudinaryId: string };
+
+/** What the app's job does first. */
+function begin(generationId: string, source: Source): Promise<Started | Filled> {
+  if (action === "fill") return fillAd(generationId, source.publicId);
+  const prompt = promptFor(action, words[action], 1);
+  return startAd({ generationId, action, prompt, source });
+}
+
 /** Starts from a picture that isn't there. With a model that reads an address, the task fails. */
 async function startWithoutPicture(): Promise<string> {
   const generationId = randomUUID();
-  const start = await startAd({
-    generationId,
-    action,
-    prompt: "Test",
-    source: { publicId: adPublicId(randomUUID()), cloudinaryId: "0".repeat(32) },
+  const start = await begin(generationId, {
+    publicId: adPublicId(randomUUID()),
+    cloudinaryId: "0".repeat(32),
   });
   if (start.state !== "started") return start.state === "failed" ? start.reason : start.state;
   for (let tries = 0; tries < 15; tries++) {
@@ -109,17 +122,13 @@ async function main() {
     if (!photo) throw new Error("The test photo did not arrive.");
 
     const asked = Date.now();
-    const start = await startAd({
-      generationId,
-      action,
-      prompt: promptFor(action, words[action], 1),
-      source: photo,
-    });
-    report("A private picture is accepted", start.state === "started", start.state);
-    if (start.state !== "started") return;
+    const start = await begin(generationId, photo);
+    const accepted = start.state === "started" || start.state === "made";
+    report("A private picture is accepted", accepted, start.state);
+    if (!accepted) return;
 
-    let progress: Progress = { state: "working" };
-    while (progress.state === "working" && Date.now() - asked < GIVE_UP_MS) {
+    let progress: Progress = { state: start.state === "made" ? "made" : "working" };
+    while (start.state === "started" && progress.state === "working" && Date.now() - asked < GIVE_UP_MS) {
       await wait(2_000);
       progress = await checkAd(generationId, start.taskId);
     }
@@ -133,13 +142,16 @@ async function main() {
 
     const address = (type: string) =>
       `https://res.cloudinary.com/${cloudName}/image/${type}/${adPublicId(generationId)}`;
-    const portrait = signedAdUrls(found.publicId, "4:5");
+    const [large, small] =
+      action === "fill"
+        ? [adUrls(found, "wide", null, "check"), adUrls(found, "wide", { text: "Bloom", tone: "dark" }, "check")]
+        : [adUrls(found, "portrait", null, "check"), adUrls(found, "square", null, "check")];
     const [open, shut, shown, square, download] = await Promise.all([
       status(address("upload")),
       status(address("authenticated")),
-      status(portrait.src),
-      status(signedAdUrls(found.publicId, "1:1").src),
-      fetch(portrait.downloadUrl),
+      status(large.src),
+      status(small.src),
+      fetch(large.downloadUrl),
     ]);
     report("Its public address is refused", [401, 404].includes(open), `status ${open}`);
     report("Its private address needs a signature", shut === 401, `status ${shut}`);

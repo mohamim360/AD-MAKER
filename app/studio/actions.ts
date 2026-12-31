@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { z } from "zod";
 import { requireCaller, requireUserId } from "@/lib/auth";
+import { canDraw } from "@/lib/cloudinary/ad-urls";
 import {
   type ConfirmedPhoto,
   confirmPhoto,
@@ -20,12 +21,16 @@ import {
   deleteChatSchema,
   type EditAdInput,
   editAdSchema,
+  type FillSidesInput,
+  fillSidesSchema,
   type GenerateAdsInput,
   generateAdsSchema,
   type RetryAdsInput,
   retryAdsSchema,
   type SelectAdInput,
   selectAdSchema,
+  type SetHeadlineInput,
+  setHeadlineSchema,
   type StartChatInput,
   startChatSchema,
 } from "@/lib/studio/schemas";
@@ -76,7 +81,7 @@ async function checkPhoto(
 }
 
 /*
- * The next four save and charge first. The ads are made after the answer is sent, and the
+ * The next five save and charge first. The ads are made after the answer is sent, and the
  * studio asks about them until they are finished.
  */
 
@@ -144,6 +149,37 @@ export async function retryAds(input: RetryAdsInput): Promise<ActionResult> {
   const saved = await generations.retryAds(caller, parsed.data);
   if ("problem" in saved) return refused(saved);
   after(() => runAds(caller.workspaceId, saved.adIds));
+  refresh();
+  return ok;
+}
+
+/** The 16:9 of a finished ad. It is made once, and everyone in the space can use it. */
+export async function fillSides(input: FillSidesInput): Promise<ActionResult> {
+  const caller = await requireCaller();
+  const parsed = fillSidesSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+
+  const saved = await chats.fillSides(caller, parsed.data);
+  if ("problem" in saved) return refused(saved);
+  after(() => runAds(caller.workspaceId, saved.adIds));
+  refresh();
+  return ok;
+}
+
+/** Puts a headline on a finished ad, or takes it away. It makes no picture and is free. */
+export async function setHeadline(input: SetHeadlineInput): Promise<ActionResult> {
+  const caller = await requireCaller();
+  const parsed = setHeadlineSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { text, tone, ...ad } = parsed.data;
+
+  const found = await chats.pictureOf(caller, ad);
+  if ("problem" in found) return refused(found);
+  const headline = text ? { text, tone } : null;
+  if (headline && !(await canDraw(found.picture, headline))) {
+    return { error: "We couldn’t draw that headline. Try other words." };
+  }
+  if (!(await chats.setHeadline(caller, ad, headline))) return { error: problems["no ad"] };
   refresh();
   return ok;
 }

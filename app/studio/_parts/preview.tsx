@@ -1,6 +1,6 @@
 "use client";
 
-import { Crop, Download, Pencil, RotateCw } from "lucide-react";
+import { Crop, Download, Expand, Pencil, RotateCw } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { AdStage, AdTile } from "@/components/ui/ad-tile";
 import { Barcode } from "@/components/ui/barcode";
@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { ChoicePill } from "@/components/ui/choice-pill";
 import { cx } from "@/components/ui/cx";
 import type { Ad, AdFormat } from "@/lib/data/types";
-import { adFormats, defaultFormat } from "@/lib/studio/formats";
+import { adFormats } from "@/lib/studio/formats";
+import type { Headline } from "@/lib/studio/headline";
+import { HeadlineField } from "./headline-field";
 import { StudioPanel } from "./studio-panel";
 
 const notes = {
@@ -20,6 +22,18 @@ const notes = {
 };
 const refusedNote =
   "Cloudinary refused these words or this photo. Try other words. No credit used.";
+
+/** The box of a 16:9 that isn't there yet, by how far its fill is. */
+const fills = {
+  none: {
+    status: "empty",
+    word: "16:9",
+    note: "AI paints the missing sides once. After that it’s free.",
+  },
+  queued: { status: "queued", word: undefined, note: notes.queued },
+  running: { status: "running", word: "Filling the sides", note: "Usually ten seconds." },
+  failed: { status: "failed", word: undefined, note: notes.failed },
+} as const;
 
 /** More of these scroll sideways, because they would get too small to tell apart. */
 const TILES_IN_VIEW = 4;
@@ -38,13 +52,19 @@ type PreviewProps = {
   onEdit?: () => void;
   onRetry?: () => void;
   retrying?: boolean;
+  /** Pays for the 16:9 of the open ad. */
+  onFill?: () => void;
+  filling?: boolean;
+  onHeadline?: (headline: Headline) => void;
+  savingHeadline?: boolean;
+  headlineError?: string | null;
   error?: string | null;
   className?: string;
 };
 
-function fileName(url: string, name: string, label: string) {
-  const extension = /\.(png|jpe?g|webp)(?:\?|$)/i.exec(url)?.[1] ?? "png";
-  return `admaker-${name.toLowerCase().replace(" ", "-")}-${label.replace(":", "x")}.${extension}`;
+function toFill(fill: Ad["fill"]): keyof typeof fills {
+  // A finished one has its picture, so it never gets here.
+  return fill === null || fill === "succeeded" ? "none" : fill;
 }
 
 /** The ads next to the open one. The open one is always in view. */
@@ -104,22 +124,27 @@ export function Preview({
   areVersions = false,
   selected,
   onSelect,
-  format: wanted,
+  format,
   onFormat,
   resizing = false,
   onResize,
   onEdit,
   onRetry,
   retrying = false,
+  onFill,
+  filling = false,
+  onHeadline,
+  savingHeadline,
+  headlineError,
   error,
   className,
 }: PreviewProps) {
   const formatsId = useId();
   const status = selected?.status ?? "empty";
   const images = selected?.images;
-  // Real ads have no wide version yet, so one that was picked for another ad doesn't stick.
-  const format = images && !images[wanted] ? defaultFormat : wanted;
   const image = images?.[format];
+  // Only a 16:9 can be missing from a finished ad.
+  const fill = images && !image ? fills[toFill(selected.fill)] : null;
   const index = selected ? ads.indexOf(selected) : 0;
   const nameOf = (place: number) => `${areVersions ? "Version" : "Ad"} ${place + 1}`;
   const { ratio, label } = adFormats.find((item) => item.id === format) ?? adFormats[0];
@@ -129,13 +154,25 @@ export function Preview({
       <div className="flex min-h-0 flex-1 flex-col max-lg:pt-2 lg:px-3 lg:pt-8.5">
         <div className="relative flex min-h-0 shrink lg:mr-1.5">
           <AdStage
-            status={status}
+            status={fill?.status ?? status}
             src={image?.src}
-            alt={`${nameOf(index)}, ${label}`}
+            alt={[nameOf(index), label, selected?.headline?.text].filter(Boolean).join(", ")}
             ratio={ratio}
-            note={selected?.refused ? refusedNote : notes[status]}
+            word={fill?.word}
+            note={fill?.note ?? (selected?.refused ? refusedNote : notes[status])}
             className="aspect-4/5 min-h-0 w-full"
           >
+            {(fill?.status === "empty" || fill?.status === "failed") && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={fill.status === "empty" ? Expand : RotateCw}
+                loading={filling}
+                onClick={onFill}
+              >
+                {fill.status === "empty" ? "Fill the sides, 1 credit" : "Try again"}
+              </Button>
+            )}
             {status === "failed" && (
               <Button
                 variant="secondary"
@@ -162,7 +199,17 @@ export function Preview({
           </div>
         )}
 
-        <div className="mt-7 flex shrink-0 gap-3 lg:gap-3.5">
+        <div className={cx("shrink-0", ads.length > 1 ? "mt-4" : "mt-3.5")}>
+          <HeadlineField
+            key={selected?.id}
+            saved={selected?.headline ?? null}
+            onSave={images ? onHeadline : undefined}
+            saving={savingHeadline}
+            error={headlineError}
+          />
+        </div>
+
+        <div className="mt-3.5 flex shrink-0 flex-wrap gap-3 lg:gap-3.5">
           <Button
             variant="secondary"
             size="sm"
@@ -177,7 +224,7 @@ export function Preview({
             variant="secondary"
             size="sm"
             icon={Crop}
-            disabled={!image}
+            disabled={!images}
             aria-expanded={resizing}
             aria-controls={formatsId}
             onClick={onResize}
@@ -191,7 +238,7 @@ export function Preview({
               size="sm"
               icon={Download}
               href={image.downloadUrl}
-              download={fileName(image.downloadUrl, nameOf(index), label)}
+              download={image.fileName}
               prefetch={false}
               className="flex-[1.3]"
             >
@@ -205,7 +252,7 @@ export function Preview({
         </div>
 
         <div id={formatsId} className="min-h-14 shrink-0 pt-3 lg:min-h-17">
-          {resizing && image && (
+          {resizing && images && (
             <fieldset className="flex justify-center gap-3">
               <legend className="sr-only">Ad format</legend>
               {adFormats.map((item) => (
@@ -214,7 +261,6 @@ export function Preview({
                   name={`${formatsId}-format`}
                   value={item.id}
                   checked={item.id === format}
-                  disabled={!images?.[item.id]}
                   onChange={() => onFormat?.(item.id)}
                   className="w-20"
                 >

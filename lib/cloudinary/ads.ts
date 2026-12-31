@@ -1,20 +1,22 @@
 import "server-only";
 import { z } from "zod";
 import { type Action, actions } from "@/lib/actions";
-import { edit } from "@/lib/actions/edit";
+import { fill } from "@/lib/actions/fill";
 import { withTimeout } from "@/lib/with-timeout";
+import { paddedAdUrl, trimmedAdUrl } from "./ad-urls";
 import { account, cloudinary } from "./client";
 
 /*
- * Making ads with Cloudinary's Image Generation. The jobs use three calls:
+ * Making ads with Cloudinary's Image Generation. The jobs use four calls:
  *
  * - `startAd` asks for one picture. It is paid, so it is never sent twice.
+ * - `fillAd` makes the 16:9 of an ad, in one call. It is paid too, so the same holds.
  * - `checkAd` asks how far it is.
  * - `findAd` makes a finished picture private and says what it is. It can run again at any
  *   time, because a picture's address comes from its attempt and never changes.
  *
- * The first two are not in the SDK, so they use `fetch`. Cloudinary always saves a result
- * as a public picture. Nobody is given that address, and `findAd` closes it.
+ * `startAd` and `checkAd` are not in the SDK, so they use `fetch`. Cloudinary always saves
+ * their result as a public picture. Nobody is given that address, and `findAd` closes it.
  */
 
 /** The upload settings for results. `npm run setup:cloudinary` creates them. */
@@ -23,9 +25,8 @@ export const ADS_FOLDER = "generations";
 
 const START_TIMEOUT_MS = 20_000;
 const CALL_TIMEOUT_MS = 10_000;
-
-/** Twice the width of the large preview, so it is sharp on every screen. */
-const SHOWN_AT = 864;
+/** It usually needs 6 to 9 seconds. */
+const FILL_TIMEOUT_MS = 60_000;
 
 export function adPublicId(generationId: string) {
   return `${ADS_FOLDER}/${generationId}`;
@@ -169,6 +170,28 @@ export type FinishedAd = {
   format: string;
 };
 
+/** Reads Cloudinary's answer about a picture that has to be private. */
+function finishedAd(publicId: string, answer: unknown): FinishedAd {
+  const picture = z
+    .object({
+      public_id: z.literal(publicId),
+      type: z.literal("authenticated"),
+      resource_type: z.literal("image"),
+      asset_id: z.string().min(1),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+      format: z.string().min(1),
+    })
+    .parse(answer);
+  return {
+    publicId,
+    cloudinaryId: picture.asset_id,
+    width: picture.width,
+    height: picture.height,
+    format: picture.format,
+  };
+}
+
 /** The SDK rejects with one of these two shapes, and both can hold the whole request. */
 const sdkErrorSchema = z.union([
   z.object({ http_code: z.number() }),
@@ -212,60 +235,40 @@ export async function findAd(generationId: string): Promise<FinishedAd | null> {
     ));
   if (!answer) return null;
 
-  const picture = z
-    .object({
-      public_id: z.literal(publicId),
-      type: z.literal("authenticated"),
-      resource_type: z.literal("image"),
-      asset_id: z.string().min(1),
-      width: z.number().int().positive(),
-      height: z.number().int().positive(),
-      format: z.string().min(1),
-    })
-    .parse(answer);
-  return {
-    publicId,
-    cloudinaryId: picture.asset_id,
-    width: picture.width,
-    height: picture.height,
-    format: picture.format,
-  };
+  return finishedAd(publicId, answer);
 }
 
-type Step = Record<string, string | number>;
+export type Filled =
+  | { state: "made"; picture: FinishedAd }
+  | { state: "failed"; reason: Failure }
+  | { state: "unknown" };
+
+/** The SDK's own word for "no answer in time". The picture may still arrive. */
+const SDK_TIMEOUT = 499;
 
 /**
- * An address of one crop of an ad. The crop always comes first, because an edited ad is
- * saved with bars above and below it. Changing the address breaks its signature.
+ * Paints the missing sides of an ad and saves only the result, private from the start.
+ * Cloudinary reads our signed address of the ad, without its bars and its headline.
  */
-function signedAdUrl(publicId: string, ratio: "1:1" | "4:5", ...steps: Step[]) {
+export async function fillAd(generationId: string, sourceId: string): Promise<Filled> {
   account();
-  return cloudinary.url(publicId, {
-    type: "authenticated",
-    sign_url: true,
-    secure: true,
-    force_version: false,
-    urlAnalytics: false,
-    // Built on every call, because the SDK empties the objects it is given.
-    transformation: [{ aspect_ratio: ratio, crop: "fill" }, ...steps],
-  });
-}
-
-/** The ad with bars that make it 3:4, for the edit model only. It has no AI in it. */
-export function paddedAdUrl(publicId: string) {
-  return signedAdUrl(
-    publicId,
-    "4:5",
-    { aspect_ratio: edit.size.aspect_ratio, crop: "pad", background: "auto" },
-    { fetch_format: "png" },
-  );
-}
-
-/** A free crop of an ad, to look at or to save as a file. */
-export function signedAdUrls(publicId: string, ratio: "1:1" | "4:5") {
-  const url = (...steps: Step[]) => signedAdUrl(publicId, ratio, ...steps);
-  return {
-    src: url({ width: SHOWN_AT, crop: "limit" }, { quality: "auto", fetch_format: "auto" }),
-    downloadUrl: url({ flags: `attachment:admaker-ad-${ratio.replace(":", "x")}` }),
-  };
+  const publicId = adPublicId(generationId);
+  try {
+    const answer: unknown = await withTimeout(
+      cloudinary.uploader.upload(trimmedAdUrl(sourceId), {
+        public_id: publicId,
+        type: "authenticated",
+        overwrite: false,
+        format: "png",
+        transformation: [{ ...fill.size, crop: "pad", background: "gen_fill" }],
+      }),
+      FILL_TIMEOUT_MS,
+    );
+    return { state: "made", picture: finishedAd(publicId, answer) };
+  } catch (problem) {
+    const status = sdkErrorSchema.safeParse(problem).data?.http_code;
+    console.error(`Ad ${generationId}: no fill, ${status ?? nameOf(problem)}`);
+    const isRefused = status && status >= 400 && status < SDK_TIMEOUT;
+    return isRefused ? { state: "failed", reason: "service_error" } : { state: "unknown" };
+  }
 }

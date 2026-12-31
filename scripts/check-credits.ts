@@ -8,7 +8,16 @@
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { addMessage, deleteChat, editAd, startChat } from "@/lib/data/chats";
+import {
+  addMessage,
+  deleteChat,
+  editAd,
+  fillSides,
+  pictureOf as pictureToDrawOn,
+  selectAd,
+  setHeadline,
+  startChat,
+} from "@/lib/data/chats";
 import {
   abandonedAds,
   claimAd,
@@ -28,7 +37,9 @@ import {
   newUser,
   photoOf,
   pictureOf,
+  problemOf,
   runChecks,
+  shownAds,
   used,
 } from "./check-kit";
 
@@ -63,7 +74,8 @@ async function finishedAd() {
     tool,
     prompt: "Warmer light",
   });
-  return { user, chatId, id, edit };
+  const fill = (adId = id) => ({ requestId: randomUUID(), chatId, adId });
+  return { user, chatId, id, edit, fill };
 }
 
 const pictureRow = (user: string, id: string) =>
@@ -217,7 +229,10 @@ const checks: Check[] = [
   }],
   ["Versions form a tree, and keep the headline", async () => {
     const { user, id, edit } = await finishedAd();
-    await Asset.where({ userId: user, generationId: id }).updateAndCount({ headline: "Bloom" });
+    await Asset.where({ userId: user, generationId: id }).updateAndCount({
+      headline: "Bloom",
+      headlineTone: "light",
+    });
     const nextVersion = async (from: string) => {
       const { adIds: [version] } = made(await editAd(me(user), edit(from)));
       await finish(user, version);
@@ -230,7 +245,7 @@ const checks: Check[] = [
     const rows = await Promise.all([id, second, third, branch].map((ad) => pictureRow(user, ad)));
     const [a, b, c, d] = rows;
     const linked = b?.parentId === a?.id && c?.parentId === b?.id && d?.parentId === a?.id;
-    const kept = rows.every((row) => row?.headline === "Bloom");
+    const kept = rows.every((row) => row?.headline === "Bloom" && row.headlineTone === "light");
     return [linked && kept, `${linked ? "linked" : "not linked"}, headline ${kept ? "kept" : "lost"}`];
   }],
   ["Two edits of one ad at once make two versions", async () => {
@@ -281,6 +296,117 @@ const checks: Check[] = [
     await Asset.where({ userId: user }).updateAndCount({ publicId: `samples/${randomUUID()}/products/x` });
     const answer = await addMessage(me(user), { chatId, prompt: "More", requestId: randomUUID() }, null);
     return ["problem" in answer && answer.problem === "no photo" && (await used(user)) === 2, JSON.stringify(answer)];
+  }],
+  ["A fill takes 1 credit, and its picture is the 16:9 of its ad and not another ad", async () => {
+    const { user, chatId, id, fill } = await finishedAd();
+    const { adIds: [filling] } = made(await fillSides(me(user), fill()));
+    const job = await claimAd(user, filling);
+    const during = await shownAds(me(user), chatId);
+    await completeAd(user, filling, pictureOf(filling));
+    const after = await shownAds(me(user), chatId);
+    const ad = after.find((one) => one.id === id);
+    const right =
+      job?.action === "fill" &&
+      job.source.publicId === `generations/${id}` &&
+      during.length === 2 &&
+      after.length === 2 &&
+      during.find((one) => one.id === id)?.fill === "running" &&
+      ad?.fill === "succeeded" &&
+      !!ad.images?.wide?.src.includes(filling);
+    return [right && (await used(user)) === 3, `${after.length} ads, 16:9 ${ad?.fill}, ${await used(user)} used`];
+  }],
+  ["A double click on a fill, or asking for it again later, makes and charges one", async () => {
+    const { user, fill } = await finishedAd();
+    const send = fill();
+    const answers = await Promise.all([send, send, fill(), fill()].map((one) => fillSides(me(user), one)));
+    const ids = answers.flatMap((answer) => made(answer).adIds);
+    await finish(user, ids[0]);
+    const later = made(await fillSides(me(user), fill())).adIds.length;
+    const rows = (await adsOf(user)).filter(({ action }) => action === "fill").length;
+    return [rows === 1 && later === 0 && (await used(user)) === 3, `${rows} fill, ${await used(user)} used`];
+  }],
+  ["A failed fill gives its credit back once, and can be asked for again", async () => {
+    const { user, chatId, id, fill } = await finishedAd();
+    const { adIds: [failed] } = made(await fillSides(me(user), fill()));
+    await claimAd(user, failed);
+    await Promise.all([1, 2, 3].map(() => failAd(user, failed, "service_error")));
+    const after = await used(user);
+    const shown = (await shownAds(me(user), chatId)).find((ad) => ad.id === id);
+    // Try again on ads must not take it, because its button asks for a fill.
+    const retried = problemOf(await retryAds(me(user), { requestId: randomUUID(), adIds: [failed] }));
+    const { adIds: [again] } = made(await fillSides(me(user), fill()));
+    await finish(user, again);
+    const now = (await shownAds(me(user), chatId)).find((ad) => ad.id === id);
+    const right = after === 2 && shown?.fill === "failed" && shown.images?.wide === null && retried === "no ad" && now?.fill === "succeeded";
+    return [right && (await used(user)) === 3, `${after} used after the refund, then ${now?.fill} for ${await used(user)}`];
+  }],
+  ["A fill can't be opened, edited or filled, and has no headline of its own", async () => {
+    const { user, chatId, id, edit, fill } = await finishedAd();
+    await setHeadline(me(user), { chatId, adId: id }, { text: "Bloom", tone: "dark" });
+    const { adIds: [wide] } = made(await fillSides(me(user), fill()));
+    await finish(user, wide);
+    const row = await pictureRow(user, wide);
+    const found = [
+      String(await selectAd(me(user), { chatId, adId: wide })),
+      problemOf(await editAd(me(user), edit(wide))),
+      problemOf(await fillSides(me(user), fill(wide))),
+      String(await setHeadline(me(user), { chatId, adId: wide }, { text: "Mine", tone: "dark" })),
+    ].join(", ");
+    const clean = row?.headline === null && row.headlineTone === null;
+    return [found === "false, no ad, no ad, false" && clean && (await used(user)) === 3, found];
+  }],
+  ["Deleting a chat gives back a waiting fill", async () => {
+    const { user, chatId, fill } = await finishedAd();
+    made(await fillSides(me(user), fill()));
+    const before = await used(user);
+    // The other ad of the set still waits, so that credit comes back too.
+    await deleteChat(me(user), chatId);
+    const gone = problemOf(await fillSides(me(user), fill()));
+    return [before === 3 && (await used(user)) === 1 && gone === "no chat", `${before} to ${await used(user)}, then ${gone}`];
+  }],
+  ["A fill without credits saves nothing", async () => {
+    const { user, fill } = await finishedAd();
+    await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits });
+    const poor = problemOf(await fillSides(me(user), fill()));
+    await Usage.where({ userId: user, month }).updateAndCount({ used: 2 });
+    const rows = (await adsOf(user)).length;
+    return [poor === "no credits" && rows === 2, `${poor}, ${rows} rows`];
+  }],
+  ["A headline changes two columns of one ad, is free and can be taken away", async () => {
+    const { user, chatId, id } = await finishedAd();
+    const before = await pictureRow(user, id);
+    const open = async () => (await shownAds(me(user), chatId)).find((ad) => ad.id === id);
+    const saved = await setHeadline(me(user), { chatId, adId: id }, { text: "Glow, 100%", tone: "light" });
+    const ad = await open();
+    const after = await pictureRow(user, id);
+    const same = JSON.stringify({ ...after, headline: null, headlineTone: null }) === JSON.stringify(before);
+    const drawn = [ad?.images?.portrait, ad?.images?.square].every((image) => image?.src.includes("l_text") && image.fileName.startsWith("glow-100-ad-1"));
+    await setHeadline(me(user), { chatId, adId: id }, null);
+    const clean = await open();
+    const removed = clean?.headline === null && !clean.images?.portrait.src.includes("l_text");
+    return [saved && same && drawn && removed && (await used(user)) === 2, `${ad?.headline?.text} in ${ad?.headline?.tone}, then ${clean?.headline}, ${await used(user)} used`];
+  }],
+  ["A sample, an unfinished ad or someone else's gets no headline and no fill", async () => {
+    const { user, chatId, id, fill } = await finishedAd();
+    const other = await finishedAd();
+    const waiting = (await adsOf(user)).find(({ status }) => status === "queued")!.id;
+    const words = { text: "Mine now", tone: "dark" } as const;
+    const tryIt = async (who: string, ad: { chatId: string; adId: string }) => [
+      problemOf(await fillSides(me(who), { ...ad, requestId: randomUUID() })),
+      problemOf(await pictureToDrawOn(me(who), ad)),
+      String(await setHeadline(me(who), ad, words)),
+    ].join("/");
+    const found = [
+      await tryIt(other.user, fill()),
+      await tryIt(user, fill(waiting)),
+      await tryIt(other.user, { chatId: other.chatId, adId: id }),
+    ];
+    await Asset.where({ userId: user, kind: "generated" }).updateAndCount({ publicId: `samples/${randomUUID()}/ads/x` });
+    found.push(await tryIt(user, { chatId, adId: id }));
+    const untouched = (await pictureRow(user, id))?.headline === null;
+    const spent = (await used(user)) + (await used(other.user));
+    const expected = "no chat/no ad/false, no ad/no ad/false, no ad/no ad/false, sample ad/sample ad/false";
+    return [found.join(", ") === expected && untouched && spent === 4, found.join(", ")];
   }],
   ["Only ads that a stopped server left behind are rescued", async () => {
     const { user, chatId, adIds: [waits, runs] } = await newChat();

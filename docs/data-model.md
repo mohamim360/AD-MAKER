@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed on 29 December 2026 and built by the migration `init`. Teams were added on 1 January 2027 by the migration `teams`. Both are in `migrations/app/`, and the contract is `prisma/contract.prisma`.
+Status: agreed on 29 December 2026 and built by the migration `init`. Teams were added on 1 January 2027 by the migration `teams`, and the headline’s color and length by `headline`. All are in `migrations/app/`, and the contract is `prisma/contract.prisma`.
 
 This is what AdMaker saves, how it connects, and the rules it follows. Change it only with the user, and with a migration once the tables exist.
 
@@ -88,6 +88,7 @@ erDiagram
         int height
         text format
         text headline "or empty"
+        text headlineTone "dark or light, or empty"
         timestamp createdAt
     }
     Generation {
@@ -160,7 +161,9 @@ These hold for `Chat`, `Message`, `Asset` and `Generation`.
 
 ### Asset
 
-- The picture never changes. An edit makes a new row. Only `headline` changes in place, because it is text drawn on top.
+- The picture never changes. An edit makes a new row. Only `headline` and `headlineTone` change in place, because they are text drawn on top.
+- `headline` is 1 to 40 characters, and `headlineTone` is `dark` or `light`. Both are filled or both are empty. (checked) Two lines fit above a product, and a third one covers it.
+- A fill has no headline of its own. It shows the one of its ad, so one change is right in every shape. (in code)
 - An `upload` has a fingerprint, and has no parent, no generation and no headline. A `generated` asset has both a parent and a generation, and no fingerprint. (checked)
 - A parent is in the same chat. (checked)
 - `generationId` is unique, so one attempt can't save two pictures. (checked)
@@ -209,7 +212,7 @@ photo ─┬─ ad 1 ─┬─ "make it warmer" ── "add flowers"
 - Editing an older ad starts a new branch. Nothing the user paid for is removed.
 - An edit starts from the clean picture without the headline, or the AI would try to redraw the letters.
 - An edited picture is saved at 3:4, with bars above and below the 4:5 ad, because the edit model can't make 4:5. Everything that uses the file crops it to 4:5 or 1:1 first. (in code)
-- The new version copies its parent's headline when it finishes. Changing it later touches only that version.
+- The new version copies its parent's headline and its color when it finishes. Changing it later touches only that version.
 - A fill belongs to one ad. An edited version needs its own fill, which costs 1 credit.
 
 ## Credits
@@ -327,5 +330,4 @@ None of these change a table today.
 
 - **Free history limit.** How many chats, or how many days, a Free user sees. Decide it in the billing plan.
 - **Photo library.** Look at this again when fingerprints show many people uploading the same photo in several chats. It would move photos from the chat to the user, and change the rules for the same chat and for deleting.
-- **Headline length.** Decide it in the headline plan, and check it in the database as well.
 - **Merged accounts.** Clerk can merge two users and send `user.merged`. AdMaker never merges users, so this is not handled.

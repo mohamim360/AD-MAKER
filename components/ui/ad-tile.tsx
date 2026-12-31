@@ -114,7 +114,9 @@ export function AdTile({
 type AdStageProps = FaceProps & {
   /** Width divided by height. */
   ratio: number;
-  /** One short line under the status word. */
+  /** Said instead of the status word. */
+  word?: string;
+  /** One short line under it. */
   note?: string;
   /** An action, such as Try again. */
   children?: ReactNode;
@@ -123,13 +125,15 @@ type AdStageProps = FaceProps & {
 
 /**
  * The large preview. Its box has the size its className sets, and the ad is as
- * large as fits inside at its own ratio, so nothing around it moves.
+ * large as fits inside at its own ratio, so nothing around it moves. Without a picture it
+ * gets taller when its words need the room, as in a 16:9 on a phone.
  */
 export function AdStage({
   status,
   src,
   alt,
   ratio,
+  word,
   note,
   children,
   className,
@@ -139,7 +143,10 @@ export function AdStage({
   return (
     <div className={cx("grid place-items-center [container-type:size]", className)}>
       <div
-        style={{ aspectRatio: ratio, width: `min(100cqw, ${ratio} * 100cqh)` }}
+        style={{
+          width: `min(100cqw, ${ratio} * 100cqh)`,
+          [look ? "minHeight" : "height"]: `min(100cqw / ${ratio}, 100cqh)`,
+        }}
         className={cx(
           "relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-panel p-6 text-center",
           look?.className,
@@ -159,8 +166,8 @@ export function AdStage({
         {status === "running" && <Sweep className="scale-200" />}
         {look && Icon && (
           <>
-            <Icon aria-hidden className="relative size-10" strokeWidth={1.5} />
-            <p className="relative font-display text-h2 uppercase">{look.word}</p>
+            <Icon aria-hidden className="relative size-10 shrink-0" strokeWidth={1.5} />
+            <p className="relative font-display text-h2 uppercase">{word ?? look.word}</p>
             {note && (
               <p className="relative max-w-64 text-body text-ink">{note}</p>
             )}

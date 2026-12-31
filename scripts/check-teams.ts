@@ -14,10 +14,12 @@ import {
   addMessage,
   deleteChat,
   editAd,
+  fillSides,
   getChat,
   getMessage,
   listChats,
   selectAd,
+  setHeadline,
   startChat,
 } from "@/lib/data/chats";
 import {
@@ -39,6 +41,7 @@ import {
   problemOf,
   run,
   runChecks,
+  shownAds,
   used,
 } from "./check-kit";
 
@@ -96,6 +99,10 @@ async function tryEverything(caller: Caller, chat: Awaited<ReturnType<typeof tea
     "pick an ad": await selectAd(caller, { chatId, adId: finished }),
     send: !("problem" in (await addMessage(caller, { ...send(), chatId }, null))),
     edit: !("problem" in (await editAd(caller, edit))),
+    "add a headline": await setHeadline(caller, { chatId, adId: finished }, { text: "Bloom", tone: "dark" }),
+    "fill the sides": !(
+      "problem" in (await fillSides(caller, { requestId: randomUUID(), chatId, adId: finished }))
+    ),
     "try again": !(
       "problem" in (await retryAds(caller, { requestId: randomUUID(), adIds: [failed] }))
     ),
@@ -121,7 +128,7 @@ const checks: Check[] = [
     const chat = await teamChat();
     const tries = await tryEverything(chat.max, chat);
     const did = worked(tries);
-    return [did.length === 7 && !tries["delete it"], `Max can ${did.join(", ")}`];
+    return [did.length === 9 && !tries["delete it"], `Max can ${did.join(", ")}`];
   }],
   ["From personal, another team or outside, the chat isn't there", async () => {
     const chat = await teamChat();
@@ -138,9 +145,10 @@ const checks: Check[] = [
       for (const did of worked(await tryEverything(caller, chat))) leaks.push(`${name}: ${did}`);
     }
     const still = await getChat(ada, chat.chatId);
-    const unchanged = still?.messages.length === 2 && (await used(ada.userId)) === 1;
+    const headline = (await shownAds(ada, chat.chatId)).find(({ id }) => id === chat.finished)?.headline;
+    const unchanged = still?.messages.length === 2 && headline === null && (await used(ada.userId)) === 1;
     const spent = (await used(max.userId)) + (await used(eve.userId));
-    return [!leaks.length && unchanged && spent === 0, leaks.join(", ") || `5 callers, 8 tries each, nothing worked, ${spent} credits taken`];
+    return [!leaks.length && unchanged && spent === 0, leaks.join(", ") || `5 callers, 10 tries each, nothing worked, ${spent} credits taken`];
   }],
   ["Personal chats aren't there while a team is open, not even for an admin", async () => {
     const { ada, max, team } = people();
@@ -152,7 +160,7 @@ const checks: Check[] = [
     const chat = { ...people(), ...mine, finished, failed };
     const did = [...worked(await tryEverything(ada, chat)), ...worked(await tryEverything(member(max.userId, team), chat))];
     const own = worked(await tryEverything(personal(max.userId), chat)).length;
-    return [!did.length && own === 8, did.join(", ") || `nothing worked in the team, all ${own} in personal`];
+    return [!did.length && own === 10, did.join(", ") || `nothing worked in the team, all ${own} in personal`];
   }],
   ["Everything made in a team belongs to it, and says who made it", async () => {
     const { ada, max, team, chatId, finished } = await teamChat();
@@ -224,6 +232,19 @@ const checks: Check[] = [
     const started = answers.flatMap((answer) => made(answer).adIds).length;
     const spent = (await used(ada.userId)) + (await used(max.userId));
     return [started === 1 && spent === 2, `${started} started, ${spent - 1} credit taken`];
+  }],
+  ["Two teammates asking for one 16:9 make one, one of them pays, and both see it", async () => {
+    const { ada, max, team, chatId, finished } = await teamChat();
+    const fill = () => ({ requestId: randomUUID(), chatId, adId: finished });
+    const answers = await Promise.all([ada, max, ada, max].map((who) => fillSides(who, fill())));
+    const ids = answers.flatMap((answer) => made(answer).adIds);
+    await finish(team, ids[0]);
+    const seen = await Promise.all([ada, max].map(async (who) => {
+      const ad = (await shownAds(who, chatId)).find(({ id }) => id === finished);
+      return ad?.images?.wide?.src.includes(ids[0]);
+    }));
+    const spent = (await used(ada.userId)) + (await used(max.userId));
+    return [ids.length === 1 && spent === 2 && seen.every(Boolean), `${ids.length} started, ${spent - 1} credit taken, seen by ${seen.filter(Boolean).length}`];
   }],
   ["Chats with each other's waiting ads can be deleted at once", async () => {
     const { ada, max, team } = people();

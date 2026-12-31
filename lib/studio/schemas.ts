@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HEADLINE_MAX, hasEmoji, oneLine, TONES } from "./headline";
 import { PROMPT_MAX, TOOLS, VARIATIONS } from "./limits";
 
 export const idSchema = z.uuid();
@@ -47,6 +48,23 @@ export const retryAdsSchema = z.object({
 
 export const selectAdSchema = z.object({ chatId: idSchema, adId: idSchema });
 
+/** The 16:9 of one finished ad. */
+export const fillSidesSchema = selectAdSchema.extend({ requestId });
+
+export const setHeadlineSchema = selectAdSchema.extend({
+  /** Empty takes the headline away. */
+  text: z
+    .string()
+    .transform(oneLine)
+    .pipe(
+      z
+        .string()
+        .max(HEADLINE_MAX, `Keep it under ${HEADLINE_MAX} characters.`)
+        .refine((text) => !hasEmoji(text), "Headlines can’t show emoji."),
+    ),
+  tone: z.enum(TONES),
+});
+
 export const deleteChatSchema = z.object({
   chatId: idSchema,
   /** The chat on screen, which can't stay open once it is deleted. */
@@ -61,4 +79,6 @@ export type GenerateAdsInput = z.infer<typeof generateAdsSchema>;
 export type EditAdInput = z.infer<typeof editAdSchema>;
 export type RetryAdsInput = z.infer<typeof retryAdsSchema>;
 export type SelectAdInput = z.infer<typeof selectAdSchema>;
+export type FillSidesInput = z.infer<typeof fillSidesSchema>;
+export type SetHeadlineInput = z.infer<typeof setHeadlineSchema>;
 export type DeleteChatInput = z.infer<typeof deleteChatSchema>;
