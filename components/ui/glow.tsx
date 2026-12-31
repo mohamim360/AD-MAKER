@@ -2,6 +2,8 @@ import { cx } from "./cx";
 
 const variants = {
   streak: "h-8 w-48 -rotate-[57deg] glow-streak",
+  /** A soft band for a card's top right corner. The card cuts it off. */
+  corner: "h-28 w-96 rotate-45 glow-streak opacity-60",
   underline: "h-0.75 w-20 rounded-pill glow-underline",
 };
 

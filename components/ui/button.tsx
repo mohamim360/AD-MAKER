@@ -19,6 +19,8 @@ const sizes = {
   md: "h-control justify-center gap-5 px-6",
   /** Wide, with its icon at the left. */
   lg: "h-12 justify-start gap-6 px-6",
+  /** As wide as its box, for the one button of a card. */
+  xl: "h-14.5 w-full justify-center gap-3 px-6",
 };
 
 type BaseProps = {
