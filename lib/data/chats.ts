@@ -1,7 +1,8 @@
 import "server-only";
 import { connection } from "next/server";
-import type { SelectAdInput } from "@/lib/studio/schemas";
-import { db } from "@/prisma/db";
+import type { ConfirmedPhoto } from "@/lib/cloudinary/photos";
+import type { GenerateAdsInput, SelectAdInput, StartChatInput } from "@/lib/studio/schemas";
+import { db, type Tx } from "@/prisma/db";
 import { adImages, photoUrl } from "./images";
 import type { Account, Ad, Chat, ChatSummary, Message } from "./types";
 
@@ -156,6 +157,91 @@ export async function getMessage(
     .where((message) => message.chat.some((chat) => chat.deletedAt.isNull()))
     .first();
   return row && toReply(row);
+}
+
+export type SaveProblem = "no chat" | "photo used" | "account deleted";
+
+type Saved = { chatId: string } | { problem: SaveProblem };
+
+const UNIQUE_VIOLATION = "23505";
+const TITLE_MAX = 40;
+
+/** The start of the prompt, cut between two words where possible. */
+function titleOf(prompt: string) {
+  const letters = [...prompt.replace(/\s+/g, " ")];
+  if (letters.length <= TITLE_MAX) return letters.join("");
+  const start = letters.slice(0, TITLE_MAX).join("");
+  const space = start.lastIndexOf(" ");
+  return `${space > TITLE_MAX / 2 ? start.slice(0, space) : start}…`;
+}
+
+/**
+ * Runs one save for a user, all of it or none. The user's row is added if it is missing,
+ * and locked, so an account can't be deleted halfway. A repeat of a request that was
+ * already saved gives the chat it made.
+ */
+async function saveOnce(
+  userId: string,
+  requestId: string,
+  save: (tx: Tx) => Promise<Saved>,
+): Promise<Saved> {
+  try {
+    return await db.transaction(async (tx) => {
+      const user = await tx.orm.public.User.upsert({
+        create: { id: userId },
+        update: { id: userId },
+      });
+      return user.deletedAt ? { problem: "account deleted" } : save(tx);
+    });
+  } catch (error) {
+    if ((error as { sqlState?: string }).sqlState !== UNIQUE_VIOLATION) throw error;
+    // The photo is saved before the message, so a repeat can fail on either of them.
+    const earlier = await db.orm.public.Message.where({ userId, requestId }).first();
+    return earlier ? { chatId: earlier.chatId } : { problem: "photo used" };
+  }
+}
+
+/** Saves a photo and then the message it came with. */
+async function addToChat(
+  tx: Tx,
+  userId: string,
+  { chatId, prompt, requestId }: { chatId: string; prompt: string; requestId: string },
+  photo: ConfirmedPhoto | null,
+) {
+  const { Asset, Message } = tx.orm.public;
+  const asset = photo && (await Asset.create({ ...photo, userId, chatId, kind: "upload" }));
+  await Message.create({ userId, chatId, prompt, requestId, photoAssetId: asset?.id ?? null });
+}
+
+/** A new chat with its first message. The photo must come from `confirmPhoto`. */
+export async function startChat(
+  userId: string,
+  { requestId, prompt, variations }: Omit<StartChatInput, "photoId">,
+  photo: ConfirmedPhoto,
+): Promise<Saved> {
+  return saveOnce(userId, requestId, async (tx) => {
+    const chat = await tx.orm.public.Chat.create({ userId, title: titleOf(prompt), variations });
+    await addToChat(tx, userId, { chatId: chat.id, prompt, requestId }, photo);
+    return { chatId: chat.id };
+  });
+}
+
+/** One more message in a chat, with a new photo or without. */
+export async function addMessage(
+  userId: string,
+  { chatId, prompt, requestId }: Omit<GenerateAdsInput, "photoId">,
+  photo: ConfirmedPhoto | null,
+): Promise<Saved> {
+  return saveOnce(userId, requestId, async (tx) => {
+    const moved = await tx.orm.public.Chat.where({
+      id: chatId,
+      userId,
+      deletedAt: null,
+    }).updateAndCount({ lastMessageAt: new Date() });
+    if (!moved) return { problem: "no chat" };
+    await addToChat(tx, userId, { chatId, prompt, requestId }, photo);
+    return { chatId };
+  });
 }
 
 /** Remembers which finished ad is open. False if it is missing or not finished. */

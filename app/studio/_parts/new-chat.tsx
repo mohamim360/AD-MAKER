@@ -52,7 +52,7 @@ export function NewChat({ maxVariations }: { maxVariations: number }) {
     if (!prompt.trim()) setError("Describe the ad first.");
     if (!photo || !prompt.trim()) return;
     // This page is kept in memory after the new chat opens, so it is cleared by hand.
-    send(startChat, { prompt, photoRef: photo.photoRef, variations }, () => {
+    send(startChat, { prompt, photoId: photo.photoId, variations }, () => {
       setPhoto(null);
       setPrompt("");
       setVariations(defaultVariations(maxVariations));

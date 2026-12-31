@@ -16,6 +16,8 @@ type ConversationProps = {
 
 export function Conversation({ messages, selected, onSelect, offline }: ConversationProps) {
   const running = messages.findLast((message) => !message.ads.every(isFinished));
+  // Until real ads exist, a sent message gets no reply. The first real ads remove this.
+  const unanswered = messages.at(-1)?.ads.length === 0;
 
   return (
     <>
@@ -55,6 +57,11 @@ export function Conversation({ messages, selected, onSelect, offline }: Conversa
         {running &&
           `${running.ads.filter(isFinished).length} of ${running.ads.length} ads finished`}
       </p>
+      {unanswered && (
+        <p className="mt-5 text-center text-small text-muted">
+          Saved. Making ads isn’t connected yet, so no credits were used.
+        </p>
+      )}
       {offline && (
         <p role="alert" className="mt-5 text-center text-small text-danger">
           Connection lost. Trying again.

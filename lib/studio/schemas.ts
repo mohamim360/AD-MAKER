@@ -9,17 +9,8 @@ const prompt = z
   .min(1, "Describe the ad first.")
   .max(PROMPT_MAX, `Keep it under ${PROMPT_MAX} characters.`);
 
-/**
- * Whatever `uploadPhoto` returned. For now that is a small photo as text.
- * With real uploads it becomes the id of the uploaded asset.
- */
-const photoRef = z
-  .string({ error: "Add a product photo first." })
-  .max(900_000, "That photo is too large.")
-  .regex(
-    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/,
-    "Add a product photo first.",
-  );
+/** Only an id. The server works out the address from the signed in user. */
+const photoId = z.uuid("Add a product photo first.");
 
 /** Made by the browser once per send, so a repeat never runs twice. */
 const requestId = z.uuid();
@@ -27,7 +18,7 @@ const requestId = z.uuid();
 export const startChatSchema = z.object({
   requestId,
   prompt,
-  photoRef,
+  photoId,
   variations: z.literal(VARIATIONS),
 });
 
@@ -35,7 +26,7 @@ export const generateAdsSchema = z.object({
   requestId,
   chatId: idSchema,
   prompt,
-  photoRef: photoRef.nullable(),
+  photoId: photoId.nullable(),
 });
 
 export const editAdSchema = z.object({
