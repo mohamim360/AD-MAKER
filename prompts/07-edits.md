@@ -239,6 +239,7 @@ Different from the plan:
 Not tested:
 
 - Remove with something that isn't in the picture, and more than two edits in a row.
+- A new ad with Generate after this change, because it costs 6 image credits. Its request goes through the same function as before, and a missing photo still answers `service_error` for free.
 - What Muse answers when it refuses the words. A failed task may come without a reason, and then the user reads "Didn't work" and not "Cloudinary refused these words". The credit comes back either way.
 - Editing on the hosted database, which is slower than the local one used here.
 
