@@ -106,24 +106,3 @@ export const formLook: Look = {
     footerActionLink: pillLink,
   },
 };
-
-/** The account row in the studio sidebar and the menu it opens. */
-export const menuLook: Look = {
-  elements: {
-    rootBox: "w-full",
-    userButtonTrigger:
-      "focus-ring h-14 w-full rounded-panel p-2 pr-10 shadow-none transition-colors hover:bg-cream-hover active:bg-cream-pressed",
-    // Clerk puts the name first and the photo after it.
-    userButtonBox: "w-full min-w-0 flex-row-reverse justify-end gap-3.5",
-    userButtonOuterIdentifier: "min-w-0 truncate p-0 text-body font-medium tracking-tight text-ink",
-    userButtonAvatarBox: "size-10 shrink-0",
-    // As wide as the phone drawer's content, or the drawer cuts it off.
-    userButtonPopoverCard:
-      "w-72 max-w-[calc(88vw-2rem)] rounded-panel border border-line-strong shadow-none",
-    userButtonPopoverMain: "bg-cream shadow-none",
-    userButtonPopoverActionButton: "min-h-11 text-body text-ink",
-    userPreviewMainIdentifier: "text-body text-ink",
-    userPreviewSecondaryIdentifier: "text-small text-muted",
-    userButtonPopoverFooter: "bg-cream bg-none",
-  },
-};

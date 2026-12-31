@@ -181,7 +181,7 @@ This plan's tests use at most 2 Cloudinary image credits, for one edit by a team
 On a new branch, `teams`, made from `main`, and not pushed. The nine `public/samples/samples (n).png` files are the user's and are never staged.
 
 - [x] 1. Commit this plan. (check: only `prompts/` changed)
-- [ ] 2. Try `<Switcher />` in the account menu before anything depends on it: our colors, the sidebar, and the phone drawer. (check: create, invite, join, switch and sign out work at 1440 and 390 px. If not, stop and ask)
+- [x] 2. Try `<Switcher />` in the account menu before anything depends on it: our colors, the sidebar, and the phone drawer. (check: create, invite, join, switch and sign out work at 1440 and 390 px. If not, stop and ask)
 - [ ] 3. Change the contract and plan the migration `teams`. Write its fill step, and read its SQL. (check: on a throwaway PostgreSQL 16 server with rows made by the old code, every row keeps all its values and gets its owner's id, and `db verify` is clean)
 - [ ] 4. Write `requireCaller()` and move `lib/data/`, `lib/jobs/`, the actions, the route and the seed to it. (check: types pass, and `check:credits` still passes)
 - [ ] 5. Add the delete rule, refunds per payer, and the space check on a new chat. Write `scripts/check-teams.ts`. (check: every line passes on the throwaway server)
