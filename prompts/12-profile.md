@@ -1,6 +1,6 @@
 # 12 · Profile, and deleting for good
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -192,12 +192,12 @@ Drawn at 1448 px. Nothing needs a new token.
 On a new branch, `profile`, made from `billing`, because that one isn't merged yet. Not pushed. The nine `public/samples/samples (n).png` files are the user's and are never staged.
 
 - [x] 1. Commit this plan. (check: only `prompts/` changed)
-- [ ] 2. Try the risky parts on a bare page with test people, before anything depends on them: Clerk asks for the password or a code again and the action then runs, the two start pages of Clerk's windows open, a Pro plan is ended and its user deleted from a server action, and the browser lands on sign in. Then you turn off Clerk's own delete button. (check: each works, and the button is gone from Clerk's window. If not, stop and ask)
+- [x] 2. Try the risky parts on a bare page with test people, before anything depends on them: Clerk asks for the password or a code again and the action then runs, the two start pages of Clerk's windows open, a Pro plan is ended and its user deleted from a server action, and the browser lands on sign in. Then you turn off Clerk's own delete button. (check: each works, and the button is gone from Clerk's window. If not, stop and ask)
 - [x] 3. Write `lib/cloudinary/remove.ts` and `cleanSpace`, and call it from `deleteChat` and `runAds`. (check: `npm run check:delete` on the throwaway PostgreSQL 16 server and real Cloudinary files: files and rows are gone, receipts stay, and the credits add up)
-- [ ] 4. Write the steps of the account, without the page. (check: stopped after each step and run again, it ends the same every time)
-- [ ] 5. Build the page, the header avatar and the small parts they need, and add the states to `/design-system`. (check: screenshots at 1440 and 390 px beside the design, differences listed and fixed)
-- [ ] 6. Build the delete row and its two states. (check: every line of Acceptance criteria about accounts, in the browser)
-- [ ] 7. Run the whole Verification section, update `docs/data-model.md`, and close out.
+- [x] 4. Write the steps of the account, without the page. (check: stopped after each step and run again, it ends the same every time)
+- [x] 5. Build the page, the header avatar and the small parts they need, and add the states to `/design-system`. (check: screenshots at 1440 and 390 px beside the design, differences listed and fixed)
+- [x] 6. Build the delete row and its two states. (check: every line of Acceptance criteria about accounts, in the browser)
+- [x] 7. Run the whole Verification section, update `docs/data-model.md`, and close out.
 
 ## Files
 
@@ -256,8 +256,44 @@ The Playwright MCP isn't connected in this session, so the browser checks use th
 
 ## Result
 
-Filled at close-out: what shipped, how it differed from the plan and why, and the one short prompt that would have produced this in one pass.
+Built on the branch `profile`, in small commits and not pushed. Spent: 0 generations, 0 Cloudinary image credits and no real money. The hosted database was never touched, and nothing of the tests is left in Clerk or Cloudinary.
+
+**The database checks**, on a throwaway PostgreSQL 16 server with real small files:
+
+- `check:delete` passes 18 of 18 in 31 s. `check:credits` passes 38 of 38, `check:teams` 21 of 21 and `check:uploads` 23 of 23.
+- It can fail. With rows deleted before files, and without the wait for a running ad, three of its lines fail.
+
+**The real app**, as a production build with Clerk's test card:
+
+- **Ada, on Pro.** Her sign in was 28 minutes old, so Clerk asked for the password. Cancelling the question changed nothing. Then her plan ended, her login went last, and her rows and 4 files were gone. Her email can't sign in any more. A signed address of her photo stopped opening within 13 s.
+- **Max, the only admin of a team with Eve.** Refused on the page and when the action was called by hand. After Eve became an admin it worked. Eve still sees his chat and its pictures, from "Former teammate".
+- **Eve, then alone in that team, which had the Team plan.** The page named the team and its plan. She confirmed with an email code. The last step was made to fail: the team's plan and the team were gone, she could sign in again, and `/profile` showed the notice. With a second team she pressed the same button twice, and the second press finished.
+- **The sidebar's delete** removed the chat's rows, photo and ads. Its 4 attempts stay as receipts and its generations stay counted.
+- **Without the database** the plan still shows, and the numbers are dashes.
+
+**What the tests found and this fixed:**
+
+- Pressing the same button again was refused after a team was deleted, because the page still named it. Now only a team that the page did *not* name stops it.
+- The "partly deleted" read ran before `connection()` and logged errors on preloading.
+- The seed crashed for someone who deleted a sample chat, because its receipts keep the seed's ids. It now skips those.
+- **Clerk's switch "Allow users to delete their accounts" only counts for people who sign up later.** Everyone who exists already keeps the button until their own `delete_self_enabled` is turned off.
+
+**Different from the plan:**
+
+- One Team purchase with the test card was added, after asking. Ada was made more than once, and never more than three test people existed at a time.
+- The busy message says "Try again in a few minutes", because an ad that a stopped server left can block for up to 10.
+- The blocked state also has **Check again**, because nothing tells the page when Clerk's window closes.
+- The menu uses the `tab` text size and not `label`, to match the drawing. Without a photo the picture has no shade and ink words. The glow and the barcode hide where the column is too narrow for them.
+- `lib/jobs/settle.ts` moved out of `ads.ts`, or the two would import each other. Small new files in `app/_parts/`: `account.ts`, `use-person.ts` and `profile-link.tsx`.
+- Steps 5 and 6 are one commit, because they share files.
+
+**Not checked:** a person who really only has Google (the rows were checked by changing what the page believed, and the email code with someone who also has a password), "Ends on" with a plan that was really cancelled, an account so large that it needs a second press, and two admins who leave in the same second.
+
+One prompt that would have done it: "Build plan 12: a profile page with Clerk's `useUser()` and the open space's plan and usage, and delete an account in steps that each look at what is left, mark first, files before rows, login last. Make each step fail once in a test and press the button again."
 
 ## What we learned
 
-The system design takeaway in two or three sentences, written for a viewer.
+- **Delete the thing that lets you try again last.** Files go before the rows that list them, and the login goes after everything. Then every failure leaves a way back, and the fix is always the same button.
+- **A step that can run again asks "what is left?", and not "where was I?".** No progress has to be saved, and two tabs, a crash and a lost answer all end the same.
+- **Test the second press, and not only the first failure.** Every step could run again on its own, and the button still refused, because one check in front of them compared with the world from before the first try.
+- **A switch in a dashboard is a claim.** It was off, and the button was still there for everyone who already had an account. Only looking at the page showed that.
