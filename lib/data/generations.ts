@@ -201,6 +201,27 @@ export async function failAd(
   });
 }
 
+/**
+ * Ends the ads that are still waiting, in a space or in one of its chats, and gives their
+ * credits back. Each credit goes to the month that paid, always in the same order, so two
+ * deletes in one team can't wait for each other.
+ */
+export async function stopWaiting(tx: Tx, workspaceId: string, chatId?: string) {
+  const waiting = tx.orm.public.Generation.where({ workspaceId, status: "queued" });
+  const stopped = await (chatId ? waiting.where({ chatId }) : waiting).updateAll({
+    status: "failed",
+    failureReason: "chat_deleted",
+    finishedAt: new Date(),
+  });
+  const refunds = new Map<string, number>();
+  for (const { chargedMonth, cost } of stopped) {
+    refunds.set(chargedMonth, (refunds.get(chargedMonth) ?? 0) + cost);
+  }
+  for (const [month, cost] of [...refunds].sort(([a], [b]) => a.localeCompare(b))) {
+    await refund(tx, workspaceId, month, cost);
+  }
+}
+
 /** When a job should have started, and when it should have finished, with time to spare. */
 const START_LATE_MS = 30_000;
 const FINISH_LATE_MS = 105_000;

@@ -193,7 +193,7 @@ On a new branch, `profile`, made from `billing`, because that one isn't merged y
 
 - [x] 1. Commit this plan. (check: only `prompts/` changed)
 - [ ] 2. Try the risky parts on a bare page with test people, before anything depends on them: Clerk asks for the password or a code again and the action then runs, the two start pages of Clerk's windows open, a Pro plan is ended and its user deleted from a server action, and the browser lands on sign in. Then you turn off Clerk's own delete button. (check: each works, and the button is gone from Clerk's window. If not, stop and ask)
-- [ ] 3. Write `lib/cloudinary/remove.ts` and `cleanSpace`, and call it from `deleteChat` and `runAds`. (check: `npm run check:delete` on the throwaway PostgreSQL 16 server and real Cloudinary files: files and rows are gone, receipts stay, and the credits add up)
+- [x] 3. Write `lib/cloudinary/remove.ts` and `cleanSpace`, and call it from `deleteChat` and `runAds`. (check: `npm run check:delete` on the throwaway PostgreSQL 16 server and real Cloudinary files: files and rows are gone, receipts stay, and the credits add up)
 - [ ] 4. Write the steps of the account, without the page. (check: stopped after each step and run again, it ends the same every time)
 - [ ] 5. Build the page, the header avatar and the small parts they need, and add the states to `/design-system`. (check: screenshots at 1440 and 390 px beside the design, differences listed and fixed)
 - [ ] 6. Build the delete row and its two states. (check: every line of Acceptance criteria about accounts, in the browser)

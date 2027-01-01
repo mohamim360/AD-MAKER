@@ -131,6 +131,15 @@ function progressOf(status: Status, at: Date) {
     : finished;
 }
 
+/** True when a sample is there, or was. A deleted chat leaves its attempts as receipts. */
+async function wasAdded(tx: Tx, userId: string, { product, messages }: SampleChat) {
+  const { Chat, Generation } = tx.orm.public;
+  if (await Chat.where({ id: idFor(userId, `${product}/chat`), userId }).first()) return true;
+  const place = messages.findIndex(({ ads }) => ads?.length) + 1;
+  const firstAttempt = idFor(userId, `${product}/attempt-${place}-1`);
+  return (await Generation.where({ id: firstAttempt }).first()) !== null;
+}
+
 async function addChat(tx: Tx, userId: string, sample: SampleChat) {
   const { Asset, Chat, Generation, Message, Usage } = tx.orm.public;
   const { product, title, variations, open, messages } = sample;
@@ -240,18 +249,17 @@ async function main() {
   }
 
   const added = await db.transaction(async (tx) => {
-    const { Chat, User } = tx.orm.public;
+    const { User } = tx.orm.public;
     if (!(await User.where({ id: userId }).first())) await User.create({ id: userId });
     const names: string[] = [];
     for (const sample of samples) {
-      const chatId = idFor(userId, `${sample.product}/chat`);
-      if (await Chat.where({ id: chatId, userId }).first()) continue;
+      if (await wasAdded(tx, userId, sample)) continue;
       await addChat(tx, userId, sample);
       names.push(sample.title);
     }
     return names;
   });
-  console.log(added.length ? `Added ${added.join(", ")}.` : "The samples are already there.");
+  console.log(added.length ? `Added ${added.join(", ")}.` : "The samples were added before.");
 }
 
 main()

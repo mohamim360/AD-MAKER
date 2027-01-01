@@ -1,5 +1,5 @@
 /*
- * What `check:credits` and `check:teams` share: test rows, one line per check, the audit of
+ * What `check:credits`, `check:teams` and `check:delete` share: test rows, one line per check, the audit of
  * every credit, and the cleanup.
  */
 import { randomUUID } from "node:crypto";
@@ -205,7 +205,7 @@ async function cleanUp() {
   await User.where((row) => row.id.in(users)).deleteAndCount();
 }
 
-async function main(checks: Check[]) {
+async function main(checks: Check[], alone: Check[]) {
   const host = URL.parse(process.env.DATABASE_URL ?? "")?.hostname;
   if (host !== "localhost" && host !== "127.0.0.1") {
     throw new Error("This writes test rows. Point DATABASE_URL at a database on this computer.");
@@ -213,6 +213,7 @@ async function main(checks: Check[]) {
   let results: Result[] = [];
   try {
     results = await Promise.all(checks.map(check));
+    for (const one of alone) results.push(await check(one));
     results.push(await check(["Every credit used belongs to an ad that didn't fail", audit]));
   } finally {
     await cleanUp();
@@ -225,9 +226,12 @@ async function main(checks: Check[]) {
   if (failed) process.exitCode = 1;
 }
 
-/** Runs the checks together, prints a line for each, and removes every row they made. */
-export function runChecks(checks: Check[]) {
-  main(checks)
+/**
+ * Runs the checks together, prints a line for each, and removes every row they made. The ones
+ * in `alone` change something for the whole process, so they run one by one at the end.
+ */
+export function runChecks(checks: Check[], alone: Check[] = []) {
+  main(checks, alone)
     .catch((problem) => {
       console.error(problem instanceof Error ? problem.message : problem);
       process.exitCode = 1;

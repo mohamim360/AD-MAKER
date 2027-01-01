@@ -16,6 +16,7 @@ import * as chats from "@/lib/data/chats";
 import * as generations from "@/lib/data/generations";
 import type { SaveProblem } from "@/lib/data/ledger";
 import { runAds } from "@/lib/jobs/ads";
+import { cleanSpaceLater } from "@/lib/jobs/cleanup";
 import {
   type DeleteChatInput,
   deleteChatSchema,
@@ -49,7 +50,7 @@ const problems = {
   "no ad": "We can’t find that ad.",
   "sample ad": "This is a sample picture. Make an ad from your own photo to edit it.",
   "photo used": "That photo is already in a chat. Add it again.",
-  "account deleted": "This account was deleted.",
+  "account deleted": "This account is being deleted. Finish it on your profile.",
   "no plan": "This team needs a plan to make ads.",
 };
 
@@ -200,7 +201,9 @@ export async function deleteChat(input: DeleteChatInput): Promise<ActionResult> 
   const caller = await requireCaller();
   const parsed = deleteChatSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  await chats.deleteChat(caller, parsed.data.chatId);
+  if (await chats.deleteChat(caller, parsed.data.chatId)) {
+    after(() => cleanSpaceLater(caller.workspaceId));
+  }
   refresh();
   if (parsed.data.openChatId === parsed.data.chatId) redirect("/studio");
   return ok;

@@ -15,9 +15,9 @@ import type {
   StartChatInput,
 } from "@/lib/studio/schemas";
 import { db, type Tx } from "@/prisma/db";
-import { addAds } from "./generations";
+import { addAds, stopWaiting } from "./generations";
 import { adImages, isSample, photoUrl, sourceUrl } from "./images";
-import { monthOf, nextMonth, refund, Refused, saveOnce, type SaveProblem } from "./ledger";
+import { monthOf, nextMonth, Refused, saveOnce, type SaveProblem } from "./ledger";
 import type { Account, Ad, AdFormat, Chat, ChatSummary, Message } from "./types";
 import { shownSince, visibleChats } from "./visible";
 
@@ -490,35 +490,19 @@ export async function selectAd(caller: Caller, input: SelectAdInput): Promise<bo
 /**
  * Hides a chat and gives back the credits of its waiting ads. Only the person who started it
  * and the team's admins may. False if it is missing or not theirs to delete. Running ads
- * finish first. The files and rows are for the cleanup job.
+ * finish first. `cleanSpace` then removes the files and the rows.
  */
 export async function deleteChat(
   { userId, workspaceId, isAdmin }: Caller,
   chatId: string,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const { Chat, Generation } = tx.orm.public;
-    const now = new Date();
-    const chat = Chat.where({ id: chatId, workspaceId, deletedAt: null });
+    const chat = tx.orm.public.Chat.where({ id: chatId, workspaceId, deletedAt: null });
     const marked = await (isAdmin ? chat : chat.where({ userId })).updateAndCount({
-      deletedAt: now,
+      deletedAt: new Date(),
     });
     if (!marked) return false;
-
-    const stopped = await Generation.where({
-      chatId,
-      workspaceId,
-      status: "queued",
-    }).updateAll({ status: "failed", failureReason: "chat_deleted", finishedAt: now });
-    // Each credit goes back to the month that paid. Always in the same order, so two deletes
-    // in one team can't wait for each other.
-    const refunds = new Map<string, number>();
-    for (const { chargedMonth, cost } of stopped) {
-      refunds.set(chargedMonth, (refunds.get(chargedMonth) ?? 0) + cost);
-    }
-    for (const [month, cost] of [...refunds].sort(([a], [b]) => a.localeCompare(b))) {
-      await refund(tx, workspaceId, month, cost);
-    }
+    await stopWaiting(tx, workspaceId, chatId);
     return true;
   });
 }
