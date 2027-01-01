@@ -1,4 +1,7 @@
 import { Bell, Box, Tag, Zap } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { type PlanKey, PLANS } from "@/lib/plans";
 import { cx } from "./cx";
 import { IconButton } from "./icon-button";
 import { Logo } from "./logo";
@@ -10,17 +13,40 @@ const tabs = [
   { id: "pricing", label: "Pricing", icon: Tag },
 ] as const;
 
+/** The open space's plan, or null for a team without one, and its generations left. */
+type HeaderAccount = { plan: PlanKey | null; left: number };
+
 type HeaderProps = {
   active?: (typeof tabs)[number]["id"];
   hrefs: Record<(typeof tabs)[number]["id"], string>;
   /** Leave out when signed out. */
-  credits?: number;
+  account?: HeaderAccount;
+  /** The link to the profile. Leave out when signed out. */
+  profile?: ReactNode;
   /** Turn off on pages for signed out visitors. */
   prefetch?: false;
   className?: string;
 };
 
-export function Header({ active, hrefs, credits, prefetch, className }: HeaderProps) {
+/** What it says is shorter on small screens, but screen readers always hear all of it. */
+function PlanPill({ plan, left }: HeaderAccount) {
+  return (
+    <Pill variant="sage" size="lg" className="group-hover:border-line-strong">
+      <Zap aria-hidden className="size-5 fill-brand text-brand" strokeWidth={1} />
+      {plan ? (
+        <span>
+          {PLANS[plan].name} · {left}
+          <span className="max-xl:sr-only">{left === 1 ? " generation" : " generations"}</span>
+          <span className="max-[379px]:sr-only"> left</span>
+        </span>
+      ) : (
+        "No plan"
+      )}
+    </Pill>
+  );
+}
+
+export function Header({ active, hrefs, account, profile, prefetch, className }: HeaderProps) {
   return (
     <header
       className={cx(
@@ -28,7 +54,10 @@ export function Header({ active, hrefs, credits, prefetch, className }: HeaderPr
         className,
       )}
     >
-      <Logo className="max-[379px]:[&>span]:sr-only" />
+      {/* Next to the pill, a phone has room for the mark alone. */}
+      <Logo
+        className={account ? "max-sm:[&>span]:sr-only" : "max-[379px]:[&>span]:sr-only"}
+      />
       <nav
         aria-label="Main"
         className="order-last grid w-full grid-cols-2 gap-2 lg:order-none lg:mx-auto lg:flex lg:w-auto lg:gap-2 xl:gap-5"
@@ -48,14 +77,10 @@ export function Header({ active, hrefs, credits, prefetch, className }: HeaderPr
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-1.5 lg:ml-0 lg:gap-3 xl:gap-7.5">
-        {credits !== undefined && (
-          <Pill variant="sage" size="lg">
-            <Zap aria-hidden className="size-5 fill-brand text-brand" strokeWidth={1} />
-            <span>
-              {credits}
-              <span className="max-lg:sr-only">{credits === 1 ? " credit" : " credits"}</span>
-            </span>
-          </Pill>
+        {account && (
+          <Link href={hrefs.pricing} prefetch={prefetch} className="group focus-ring rounded-pill">
+            <PlanPill {...account} />
+          </Link>
         )}
         <IconButton
           icon={Bell}
@@ -63,6 +88,7 @@ export function Header({ active, hrefs, credits, prefetch, className }: HeaderPr
           shape="round"
           className="max-lg:size-11"
         />
+        {profile}
       </div>
     </header>
   );

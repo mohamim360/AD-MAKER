@@ -1,7 +1,7 @@
 import "server-only";
 import { setTimeout as wait } from "node:timers/promises";
 import { promptFor } from "@/lib/actions";
-import { checkAd, fillAd, findAd, startAd } from "@/lib/cloudinary/ads";
+import { checkAd, fillAd, startAd } from "@/lib/cloudinary/ads";
 import {
   abandonedAds,
   claimAd,
@@ -10,6 +10,8 @@ import {
   noteTask,
 } from "@/lib/data/generations";
 import type { Position } from "@/lib/studio/limits";
+import { cleanSpaceLater } from "./cleanup";
+import { look, settle } from "./settle";
 
 /*
  * Makes the ads on the to do list, and the 16:9 of finished ones. It runs in `after()`, so it dies with the server. That
@@ -26,11 +28,14 @@ const CHECK_EVERY_MS = 2_000;
 const LOOK_EVERY_MS = 10_000;
 
 export async function runAds(workspaceId: string, ids: string[]) {
+  if (!ids.length) return;
   await Promise.all(
     ids.map((id) =>
       runAd(workspaceId, id).catch((problem) => console.error(`Ad ${id}: the job stopped`, problem)),
     ),
   );
+  // Their chat may have been deleted meanwhile, and then its cleanup waited for them.
+  await cleanSpaceLater(workspaceId);
 }
 
 async function runAd(workspaceId: string, id: string) {
@@ -64,22 +69,6 @@ async function runAd(workspaceId: string, id: string) {
     if (picture) return completeAd(workspaceId, id, picture);
   }
   await settle(workspaceId, id);
-}
-
-/** The finished picture, or null if it isn't there or Cloudinary can't answer now. */
-async function look(id: string) {
-  try {
-    return await findAd(id);
-  } catch (problem) {
-    console.error(`Ad ${id}: ${problem instanceof Error ? problem.message : "unknown error"}`);
-    return null;
-  }
-}
-
-/** The last look. Whatever it finds, the ad is finished. */
-async function settle(workspaceId: string, id: string) {
-  const picture = await look(id);
-  await (picture ? completeAd(workspaceId, id, picture) : failAd(workspaceId, id, "timeout"));
 }
 
 /** Picks up a message's ads after the server stopped. It does nothing while all is well. */

@@ -17,11 +17,11 @@ const notes = {
   empty: "Your ad shows up here.",
   queued: "It starts in a moment.",
   running: "Usually under a minute.",
-  failed: "No credit used.",
+  failed: "No generation used.",
   succeeded: undefined,
 };
 const refusedNote =
-  "Cloudinary refused these words or this photo. Try other words. No credit used.";
+  "Cloudinary refused these words or this photo. Try other words. No generation used.";
 
 /** The box of a 16:9 that isn't there yet, by how far its fill is. */
 const fills = {
@@ -48,6 +48,8 @@ type PreviewProps = {
   onFormat?: (format: AdFormat) => void;
   resizing?: boolean;
   onResize?: () => void;
+  /** Why the open space can't make ads. Then everything that would make one is left out. */
+  blocked?: string;
   /** Missing when there is nothing to edit. */
   onEdit?: () => void;
   onRetry?: () => void;
@@ -128,6 +130,7 @@ export function Preview({
   onFormat,
   resizing = false,
   onResize,
+  blocked,
   onEdit,
   onRetry,
   retrying = false,
@@ -145,6 +148,7 @@ export function Preview({
   const image = images?.[format];
   // Only a 16:9 can be missing from a finished ad.
   const fill = images && !image ? fills[toFill(selected.fill)] : null;
+  const canFill = fill?.status === "empty" || fill?.status === "failed";
   const index = selected ? ads.indexOf(selected) : 0;
   const nameOf = (place: number) => `${areVersions ? "Version" : "Ad"} ${place + 1}`;
   const { ratio, label } = adFormats.find((item) => item.id === format) ?? adFormats[0];
@@ -159,10 +163,14 @@ export function Preview({
             alt={[nameOf(index), label, selected?.headline?.text].filter(Boolean).join(", ")}
             ratio={ratio}
             word={fill?.word}
-            note={fill?.note ?? (selected?.refused ? refusedNote : notes[status])}
+            note={
+              canFill && blocked
+                ? blocked
+                : (fill?.note ?? (selected?.refused ? refusedNote : notes[status]))
+            }
             className="aspect-4/5 min-h-0 w-full"
           >
-            {(fill?.status === "empty" || fill?.status === "failed") && (
+            {canFill && !blocked && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -170,10 +178,10 @@ export function Preview({
                 loading={filling}
                 onClick={onFill}
               >
-                {fill.status === "empty" ? "Fill the sides, 1 credit" : "Try again"}
+                {fill.status === "empty" ? "Fill the sides, 1 generation" : "Try again"}
               </Button>
             )}
-            {status === "failed" && (
+            {status === "failed" && !blocked && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -210,16 +218,18 @@ export function Preview({
         </div>
 
         <div className="mt-3.5 flex shrink-0 flex-wrap gap-3 lg:gap-3.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={Pencil}
-            disabled={!onEdit}
-            onClick={onEdit}
-            className="flex-1"
-          >
-            Edit
-          </Button>
+          {!blocked && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Pencil}
+              disabled={!onEdit}
+              onClick={onEdit}
+              className="flex-1"
+            >
+              Edit
+            </Button>
+          )}
           <Button
             variant="secondary"
             size="sm"

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState } from "react";
+import { useTab } from "@/app/_parts/use-tab";
 import type { Chat, ChatNews, Message, People } from "@/lib/data/types";
 import { isSettled } from "@/lib/studio/ads";
-import { useTab } from "./use-tab";
 
 /** While an ad is made. */
 const AD_POLL_MS = 2_000;

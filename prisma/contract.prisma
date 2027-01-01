@@ -55,7 +55,6 @@ model User {
   messages    Message[]
   assets      Asset[]
   generations Generation[]
-  usage       Usage[]
 }
 
 // On the next four, `workspaceId` is whose it is, a team's Clerk id or the person's own id,
@@ -143,7 +142,7 @@ model Asset {
   @@check(expression: sql`"workspaceId" = "userId" OR starts_with("workspaceId", 'org_')`, name: "asset_workspace")
 }
 
-/// One attempt to make one picture, and what it cost. `userId` pays.
+/// One attempt to make one picture, and what it cost. `workspaceId` pays.
 model Generation {
   id             Uuid             @id @onCreate(uuid())
   workspaceId    String
@@ -175,7 +174,7 @@ model Generation {
   @@index([sourceAssetId, action], where: sql`"action" IN ('fill', 'upscale') AND "status" <> 'failed'`, unique: true, name: "generation_one_per_form")
   @@index([status, createdAt], where: sql`"status" IN ('queued', 'running')`, name: "generation_unfinished")
   @@index([chatId], name: "generation_chat")
-  @@index([userId, chargedMonth], name: "generation_month")
+  @@index([workspaceId, chargedMonth], name: "generation_month")
   @@check(expression: sql`("action" IN ('fill', 'upscale')) = ("position" IS NULL)`, name: "generation_position")
   @@check(expression: sql`"failureReason" IS NULL OR "status" = 'failed'`, name: "generation_failure_reason")
   @@check(expression: sql`"status" NOT IN ('running', 'succeeded') OR "model" IS NOT NULL`, name: "generation_model")
@@ -184,15 +183,13 @@ model Generation {
   @@check(expression: sql`"workspaceId" = "userId" OR starts_with("workspaceId", 'org_')`, name: "generation_workspace")
 }
 
-/// The credits one user spent in one month.
+/// The credits one space spent in one month. A team shares one row, and a person has their own.
 model Usage {
-  userId String
-  month  Date
-  used   Int
+  workspaceId String
+  month       Date
+  used        Int
 
-  user User @relation(fields: [userId], references: [id], index: false)
-
-  @@id([userId, month])
+  @@id([workspaceId, month])
   @@check(expression: sql`EXTRACT(DAY FROM "month") = 1`, name: "usage_first_day")
   @@check(expression: sql`"used" >= 0`, name: "usage_not_negative")
 }

@@ -3,6 +3,7 @@
 import { useAuth, useClerk } from "@clerk/nextjs";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { useCallback } from "react";
+import { allowedFor } from "@/lib/entitlements";
 
 /*
  * Every browser tab has its own open team, but they share one session cookie, and it follows
@@ -22,9 +23,12 @@ function isOutOfTeam(problem: unknown) {
   );
 }
 
-/** The space that is open in this tab, or null while Clerk loads or switches. */
+/**
+ * The space that is open in this tab and its plan, or null while Clerk loads or switches.
+ * The plan follows the tab's token, which Clerk renews every minute.
+ */
 export function useTab() {
-  const { isLoaded, userId, orgId, getToken } = useAuth();
+  const { isLoaded, userId, orgId, has, getToken } = useAuth();
   const clerk = useClerk();
 
   const ask = useCallback(
@@ -47,7 +51,8 @@ export function useTab() {
     [getToken, clerk],
   );
 
-  return { workspaceId: isLoaded && userId ? (orgId ?? userId) : null, ask };
+  if (!isLoaded || !userId) return { workspaceId: null, plan: null, ask };
+  return { workspaceId: orgId ?? userId, plan: allowedFor({ orgId, has }).plan, ask };
 }
 
 /** Runs now, or soon after this tab gets the focus. Returns a way to call it off. */

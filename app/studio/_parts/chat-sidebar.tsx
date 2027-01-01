@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu as MenuIcon, Plus } from "lucide-react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { Divider } from "@/components/ui/divider";
 import { Drawer } from "@/components/ui/drawer";
 import { IconButton } from "@/components/ui/icon-button";
 import type { ChatSummary } from "@/lib/data/types";
+import { headerLinks } from "@/lib/links";
 import { AccountMenu } from "./account-menu";
 import { ChatMenu } from "./chat-menu";
 import { LocalTime } from "./local-time";
@@ -16,11 +18,30 @@ import { StudioPanel } from "./studio-panel";
 
 type ChatListProps = {
   chats: ChatSummary[];
+  /** How many more there are that the plan doesn't show. */
+  hidden: number;
   openChatId: string | null;
   onNavigate?: () => void;
 };
 
-function ChatList({ chats, openChatId, onNavigate }: ChatListProps) {
+function HiddenChats({ hidden, onNavigate }: Pick<ChatListProps, "hidden" | "onNavigate">) {
+  const isOne = hidden === 1;
+  return (
+    <p className="mt-3 px-2 text-small text-muted">
+      {hidden} older {isOne ? "chat is" : "chats are"} hidden.{" "}
+      <Link
+        href={headerLinks.pricing}
+        onClick={onNavigate}
+        className="focus-ring rounded-check text-ink underline underline-offset-4 hover:text-muted"
+      >
+        Upgrade to see {isOne ? "it" : "them"}
+      </Link>
+      .
+    </p>
+  );
+}
+
+function ChatList({ chats, hidden, openChatId, onNavigate }: ChatListProps) {
   return (
     <>
       <Button
@@ -38,7 +59,9 @@ function ChatList({ chats, openChatId, onNavigate }: ChatListProps) {
       </h2>
       <Divider className="mt-5.5 mb-3" />
       {chats.length === 0 ? (
-        <p className="px-2 text-body text-muted">No chats yet. Your first ad starts one.</p>
+        <p className="px-2 text-body text-muted">
+          {hidden ? "No recent chats." : "No chats yet. Your first ad starts one."}
+        </p>
       ) : (
         <ul className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
           {chats.map((chat) => {
@@ -68,12 +91,13 @@ function ChatList({ chats, openChatId, onNavigate }: ChatListProps) {
           })}
         </ul>
       )}
+      {hidden > 0 && <HiddenChats hidden={hidden} onNavigate={onNavigate} />}
     </>
   );
 }
 
 /** A panel on desktop. On phones, a bar with a button that opens the same list. */
-export function ChatSidebar({ chats }: { chats: ChatSummary[] }) {
+export function ChatSidebar({ chats, hidden }: Pick<ChatListProps, "chats" | "hidden">) {
   const { chatId } = useParams<{ chatId?: string }>();
   const [open, setOpen] = useState(false);
   const openChatId = chatId ?? null;
@@ -89,6 +113,7 @@ export function ChatSidebar({ chats }: { chats: ChatSummary[] }) {
         <Drawer open={open} onClose={() => setOpen(false)} title="Chats">
           <ChatList
             chats={chats}
+            hidden={hidden}
             openChatId={openChatId}
             onNavigate={() => setOpen(false)}
           />
@@ -98,7 +123,7 @@ export function ChatSidebar({ chats }: { chats: ChatSummary[] }) {
       </div>
       <StudioPanel label="Chats" className="max-lg:hidden">
         <div className="flex min-h-0 flex-1 flex-col pt-10.5">
-          <ChatList chats={chats} openChatId={openChatId} />
+          <ChatList chats={chats} hidden={hidden} openChatId={openChatId} />
         </div>
         <Divider className="mt-3 mb-2" />
         <AccountMenu className="mx-2 mb-2" />

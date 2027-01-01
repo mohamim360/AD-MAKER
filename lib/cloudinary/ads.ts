@@ -4,7 +4,7 @@ import { type Action, actions } from "@/lib/actions";
 import { fill } from "@/lib/actions/fill";
 import { withTimeout } from "@/lib/with-timeout";
 import { paddedAdUrl, trimmedAdUrl } from "./ad-urls";
-import { account, cloudinary } from "./client";
+import { account, cloudinary, reasonOf } from "./client";
 
 /*
  * Making ads with Cloudinary's Image Generation. The jobs use four calls:
@@ -112,7 +112,7 @@ export async function startAd({
       async: true,
     }));
   } catch (problem) {
-    console.error(`Ad ${generationId}: no answer to the start (${nameOf(problem)})`);
+    console.error(`Ad ${generationId}: no answer to the start (${reasonOf(problem)})`);
     return { state: "unknown" };
   }
 
@@ -192,25 +192,15 @@ function finishedAd(publicId: string, answer: unknown): FinishedAd {
   };
 }
 
-/** The SDK rejects with one of these two shapes, and both can hold the whole request. */
-const sdkErrorSchema = z.union([
-  z.object({ http_code: z.number() }),
-  z.object({ error: z.object({ http_code: z.number() }) }).transform(({ error }) => error),
-]);
-
 /** One SDK call. Null when Cloudinary says the picture isn't there. */
 async function orMissing(request: Promise<unknown>): Promise<unknown> {
   try {
     return await withTimeout(request, CALL_TIMEOUT_MS);
   } catch (problem) {
-    const status = sdkErrorSchema.safeParse(problem).data?.http_code;
-    if (status === 404) return null;
-    throw new Error(`Cloudinary could not look for an ad: ${status ?? nameOf(problem)}`);
+    const reason = reasonOf(problem);
+    if (reason === 404) return null;
+    throw new Error(`Cloudinary could not look for an ad: ${reason}`);
   }
-}
-
-function nameOf(problem: unknown) {
-  return problem instanceof Error ? problem.name : "unknown error";
 }
 
 /**
@@ -266,9 +256,9 @@ export async function fillAd(generationId: string, sourceId: string): Promise<Fi
     );
     return { state: "made", picture: finishedAd(publicId, answer) };
   } catch (problem) {
-    const status = sdkErrorSchema.safeParse(problem).data?.http_code;
-    console.error(`Ad ${generationId}: no fill, ${status ?? nameOf(problem)}`);
-    const isRefused = status && status >= 400 && status < SDK_TIMEOUT;
+    const reason = reasonOf(problem);
+    console.error(`Ad ${generationId}: no fill, ${reason}`);
+    const isRefused = typeof reason === "number" && reason >= 400 && reason < SDK_TIMEOUT;
     return isRefused ? { state: "failed", reason: "service_error" } : { state: "unknown" };
   }
 }

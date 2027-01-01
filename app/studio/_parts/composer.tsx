@@ -150,7 +150,7 @@ export function Composer({
             />
           )}
           <p className="text-small text-muted">
-            {editing ? `Edits ${editing.name}, 1 credit` : "You can edit it when it’s finished."}
+            {editing ? `Edits ${editing.name}, 1 generation` : "You can edit it when it’s finished."}
           </p>
         </div>
       )}

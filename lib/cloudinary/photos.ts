@@ -21,7 +21,8 @@ const LOOKUP_TIMEOUT_MS = 10_000;
 /** Large enough for every place that shows a photo, so each one is resized only once. */
 const SHOWN_AT = 400;
 
-function folderOf(userId: string) {
+/** Where a person's photos live. Team chats use some of them, so it is never deleted whole. */
+export function folderOf(userId: string) {
   return `users/${userId}/uploads`;
 }
 

@@ -17,6 +17,8 @@ type ConversationProps = {
   people: People | null;
   selected?: Ad;
   onSelect: (ad: Ad) => void;
+  /** Off while the open space can't make ads. */
+  canRetry: boolean;
   offline: boolean;
 };
 
@@ -48,6 +50,7 @@ export function Conversation({
   people,
   selected,
   onSelect,
+  canRetry,
   offline,
 }: ConversationProps) {
   const running = messages.findLast((message) => !message.ads.every(isFinished));
@@ -87,7 +90,7 @@ export function Conversation({
                   ))}
                 </div>
               )}
-              {failed.length > 0 && <RetrySet adIds={failed.map((ad) => ad.id)} />}
+              {canRetry && failed.length > 0 && <RetrySet adIds={failed.map((ad) => ad.id)} />}
             </li>
           );
         })}

@@ -3,6 +3,7 @@
 import { ArrowDown, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
+  type ReactNode,
   useEffect,
   useEffectEvent,
   useId,
@@ -11,6 +12,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { whenFocused } from "@/app/_parts/use-tab";
 import { Button } from "@/components/ui/button";
 import { ChoicePill } from "@/components/ui/choice-pill";
 import { cx } from "@/components/ui/cx";
@@ -35,7 +37,6 @@ import { StudioPanel } from "./studio-panel";
 import { StudioPill } from "./studio-pill";
 import { useLiveMessages } from "./use-live-messages";
 import { useSend } from "./use-send";
-import { whenFocused } from "./use-tab";
 
 type View = "chat" | "preview";
 const views: { id: View; label: string }[] = [
@@ -43,11 +44,16 @@ const views: { id: View; label: string }[] = [
   { id: "preview", label: "Preview" },
 ];
 
-/** `people` are the senders in a team chat, and null in a personal one. */
-type ChatWorkspaceProps = { chat: Chat; people: People | null };
+type ChatWorkspaceProps = {
+  chat: Chat;
+  /** The senders in a team chat, and null in a personal one. */
+  people: People | null;
+  /** Set while the open space can't make ads: why, and what replaces the message box. */
+  blocked: { why: string; notice: ReactNode } | null;
+};
 
 /** The conversation and the preview. Desktop shows both, phones one at a time. */
-export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceProps) {
+export function ChatWorkspace({ chat, people: peopleFromServer, blocked }: ChatWorkspaceProps) {
   const live = useLiveMessages(chat, peopleFromServer, keepPlace);
   const { messages, people, offline, gone } = live;
   const [view, setView] = useState<View>("chat");
@@ -126,7 +132,7 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
     if (isPrompt && !atEnd.current) setHasNews(true);
   }
 
-  // A failed ad gives its credit back, and only the server knows the header's new number.
+  // A failed ad gives its generation back, and only the server knows the header's new number.
   const allFinished = ads.every(isSettled);
   const wasMaking = useRef(false);
   const refresh = useEffectEvent(() => {
@@ -199,6 +205,7 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
             people={people}
             selected={selected}
             onSelect={select}
+            canRetry={!blocked}
             offline={offline}
           />
           <div ref={endRef} className="h-3 max-lg:scroll-mb-54" />
@@ -220,25 +227,29 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
               </Button>
             )}
           </div>
-          <Composer
-            chatId={chat.id}
-            source={source && { ad: source, name: sourceName }}
-            waiting={selected !== undefined && !isFinished(selected)}
-            tool={tool}
-            onTool={setTool}
-            canResize={selected?.status === "succeeded"}
-            promptRef={promptRef}
-            onSent={() => {
-              scrollToEnd();
-              setPicked(null);
-              setTool("edit");
-              setView("chat");
-            }}
-            onResize={() => {
-              setResizing(true);
-              setView("preview");
-            }}
-          />
+          {blocked ? (
+            blocked.notice
+          ) : (
+            <Composer
+              chatId={chat.id}
+              source={source && { ad: source, name: sourceName }}
+              waiting={selected !== undefined && !isFinished(selected)}
+              tool={tool}
+              onTool={setTool}
+              canResize={selected?.status === "succeeded"}
+              promptRef={promptRef}
+              onSent={() => {
+                scrollToEnd();
+                setPicked(null);
+                setTool("edit");
+                setView("chat");
+              }}
+              onResize={() => {
+                setResizing(true);
+                setView("preview");
+              }}
+            />
+          )}
         </div>
       </StudioPanel>
 
@@ -254,6 +265,7 @@ export function ChatWorkspace({ chat, people: peopleFromServer }: ChatWorkspaceP
         }}
         resizing={resizing}
         onResize={() => setResizing(!resizing)}
+        blocked={blocked?.why}
         onEdit={source && startEdit}
         onRetry={() => selected && retry.send(retryAds, { adIds: [selected.id] })}
         retrying={retry.pending}

@@ -29,7 +29,9 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Pill } from "@/components/ui/pill";
 import { Swatch } from "@/components/ui/swatch";
 import perfume from "../_photos/perfume.png";
-import { sampleCredits, sampleHrefs, sampleUser } from "./sheet";
+import { PlanStates } from "./plan-states";
+import { ProfileStates } from "./profile-states";
+import { sampleAccount, sampleHrefs, sampleUser } from "./sheet";
 import { FieldRow, pinned, Row, State } from "./state-grid";
 import { StudioStates } from "./studio-states";
 
@@ -58,6 +60,7 @@ const type = [
   { token: "label", sample: "font-display text-label uppercase", text: "Button label" },
   { token: "pill", sample: "font-display text-pill uppercase", text: "Pill label" },
   { token: "pill-sm", sample: "font-display text-pill-sm uppercase", text: "Small pill label" },
+  { token: "body-lg", sample: "text-body-lg", text: "Body text under a title" },
   { token: "body", sample: "text-body", text: "Body text for reading" },
   { token: "caption", sample: "text-caption", text: "Caption text" },
   { token: "small", sample: "text-small", text: "Small helper text" },
@@ -119,6 +122,11 @@ function Tokens() {
           <State label="streak">
             <div className="flex h-44 w-32 items-center justify-center">
               <Glow className="shrink-0" />
+            </div>
+          </State>
+          <State label="corner">
+            <div className="relative size-44 overflow-hidden rounded-header border border-line-strong">
+              <Glow variant="corner" className="absolute -top-4 -right-40" />
             </div>
           </State>
           <State label="underline">
@@ -183,6 +191,11 @@ function ButtonStates() {
         <State label="large">
           <Button size="lg" variant="mint" icon={Package} className="w-full">
             Large
+          </Button>
+        </State>
+        <State label="extra large">
+          <Button size="xl" variant="action">
+            Extra large
           </Button>
         </State>
       </Row>
@@ -404,20 +417,28 @@ function SurfaceStates() {
         </FieldRow>
       </Panel>
       <Panel title="Nav item">
-        {[false, true].map((active) => (
-          <FieldRow key={String(active)}>
-            {pinned.map(({ label, show }) => (
-              <State
-                key={label}
-                label={`side, ${active ? "active, " : ""}${label.toLowerCase()}`}
-              >
-                <NavItem href="#nav" icon={House} active={active} data-show={show}>
-                  Home
-                </NavItem>
-              </State>
-            ))}
-          </FieldRow>
-        ))}
+        {(["side", "tall"] as const).map((variant) =>
+          [false, true].map((active) => (
+            <FieldRow key={`${variant} ${active}`}>
+              {pinned.map(({ label, show }) => (
+                <State
+                  key={label}
+                  label={`${variant}, ${active ? "active, " : ""}${label.toLowerCase()}`}
+                >
+                  <NavItem
+                    variant={variant}
+                    href="#nav"
+                    icon={House}
+                    active={active}
+                    data-show={show}
+                  >
+                    Home
+                  </NavItem>
+                </State>
+              ))}
+            </FieldRow>
+          )),
+        )}
         {[false, true].map((active) => (
           <FieldRow key={String(active)}>
             {pinned.map(({ label, show }) => (
@@ -442,10 +463,12 @@ function SurfaceStates() {
       <Panel title="Header">
         <div className="mt-5 grid gap-5">
           <State label="Signed in, studio active">
-            <Header active="studio" hrefs={sampleHrefs} credits={sampleCredits} />
-          </State>
-          <State label="Signed in, pricing active, no credits left">
-            <Header active="pricing" hrefs={sampleHrefs} credits={0} />
+            <Header
+              active="studio"
+              hrefs={sampleHrefs}
+              account={sampleAccount}
+              profile={<Avatar name={sampleUser.name} src={sampleUser.photo} />}
+            />
           </State>
           <State label="Signed out">
             <Header hrefs={sampleHrefs} />
@@ -466,11 +489,22 @@ function SurfaceStates() {
           <State label="Avatar, initials">
             <Avatar name={sampleUser.name} />
           </State>
+          <State label="Avatar, large">
+            <Avatar name={sampleUser.name} src={sampleUser.photo} size="lg" />
+          </State>
+          <State label="Avatar, large, initials">
+            <Avatar name={sampleUser.name} size="lg" />
+          </State>
           <State label="Logo">
             <Logo />
           </State>
           <State label="Logo, mark only">
             <Logo markOnly />
+          </State>
+          <State label="Logo, on a photo">
+            <div className="flex h-20 items-center justify-center rounded-panel bg-ink">
+              <Logo markOnly white />
+            </div>
           </State>
         </Row>
       </Panel>
@@ -530,6 +564,8 @@ export function States() {
       <PillStates />
       <FieldStates />
       <SurfaceStates />
+      <PlanStates />
+      <ProfileStates />
       <StudioStates />
     </div>
   );

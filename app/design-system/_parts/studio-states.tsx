@@ -107,7 +107,7 @@ function AdStates() {
             status="failed"
             alt=""
             ratio={4 / 5}
-            note="No credit used."
+            note="No generation used."
             className="aspect-4/5"
           >
             <Button variant="secondary" size="sm" icon={RotateCw}>
@@ -307,13 +307,15 @@ function FillStates() {
     { label: "waiting", fill: "queued" },
     { label: "running", fill: "running" },
     { label: "failed", fill: "failed" },
+    { label: "never asked for, without a plan", fill: null, blocked: "This team needs a plan." },
   ] as const;
   return (
     <Panel title="16:9 of an ad">
       <div className="mt-5 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
-        {states.map(({ label, fill }) => (
+        {states.map(({ label, fill, ...rest }) => (
           <State key={label} label={label}>
             <Preview
+              {...rest}
               ads={[ad]}
               selected={{ ...ad, fill }}
               format="wide"

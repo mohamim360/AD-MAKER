@@ -1,17 +1,17 @@
 # Data model
 
-Status: agreed on 29 December 2026 and built by the migration `init`. Teams were added on 1 January 2027 by the migration `teams`, and the headline’s color and length by `headline`. All are in `migrations/app/`, and the contract is `prisma/contract.prisma`.
+Status: agreed on 29 December 2026 and built by the migration `init`. Teams were added on 1 January 2027 by the migration `teams`, the headline’s color and length by `headline`, and credits per space by `pools`. All are in `migrations/app/`, and the contract is `prisma/contract.prisma`.
 
 This is what AdMaker saves, how it connects, and the rules it follows. Change it only with the user, and with a migration once the tables exist.
 
 ## The short version
 
-A workspace has chats. It is either a team or one person's personal space. A chat has messages. A message starts one or more generations, which are attempts to make an ad. Each generation that works makes one asset, which is a picture. Usage counts the credits each user spends in a month.
+A workspace has chats. It is either a team or one person's personal space. A chat has messages. A message starts one or more generations, which are attempts to make an ad. Each generation that works makes one asset, which is a picture. Usage counts the credits each workspace spends in a month. One credit is one generation, which is the word the app shows.
 
 Four tables say both whose a row is and who did it:
 
-- **`workspaceId`** is the owner, a team's Clerk id or the person's own id. Every read and write filters by it.
-- **`userId`** is the person who did it. They pay for the ads they ask for, in a team too.
+- **`workspaceId`** is the owner, a team's Clerk id or the person's own id. Every read and write filters by it, and it pays for the ads made in it.
+- **`userId`** is the person who did it.
 
 | Table | One row is |
 |---|---|
@@ -20,7 +20,7 @@ Four tables say both whose a row is and who did it:
 | `Message` | one thing someone sent |
 | `Asset` | one picture, either a product photo or a finished ad |
 | `Generation` | one attempt to make one picture, and what it cost |
-| `Usage` | the credits one user spent in one month |
+| `Usage` | the credits one workspace spent in one month |
 
 Not saved, on purpose:
 
@@ -36,8 +36,7 @@ Not saved, on purpose:
 ```mermaid
 erDiagram
     User ||--o{ Chat : "starts"
-    User ||--o{ Usage : "has one per month"
-    User ||--o{ Generation : "pays for"
+    User ||--o{ Generation : "asks for"
     Chat ||--|{ Message : "contains"
     Chat ||--|{ Asset : "contains"
     Chat |o--o| Asset : "has open"
@@ -93,8 +92,8 @@ erDiagram
     }
     Generation {
         uuid id PK
-        text workspaceId FK "same as the chat"
-        text userId FK "who pays"
+        text workspaceId FK "who pays, same as the chat"
+        text userId FK "who asked for it"
         uuid chatId FK "empty on a receipt"
         uuid messageId FK "empty on a receipt"
         uuid sourceAssetId FK "empty on a receipt"
@@ -112,13 +111,13 @@ erDiagram
         timestamp finishedAt
     }
     Usage {
-        text userId PK, FK
+        text workspaceId PK "a team or a person"
         date month PK "first day, UTC"
         int used
     }
 ```
 
-`Message` and `Asset` also point at `User`, and `Generation` also points at `Chat`. Those lines are left out to keep the diagram readable.
+`Message` and `Asset` also point at `User`, and `Generation` also points at `Chat`. Those lines are left out to keep the diagram readable. `Usage` points at nothing, because a team has no table here.
 
 ## The tables
 
@@ -149,7 +148,7 @@ These hold for `Chat`, `Message`, `Asset` and `Generation`.
 - Every send empties `selectedAssetId`, so the studio opens the newest ads. Picking an ad fills it again. (in code)
 - `lastMessageAt` moves only when a message is sent, and the sidebar sorts by it.
 - The small sidebar picture is the newest photo in the chat, so it has no column.
-- On Free, older chats are hidden and not deleted. Upgrading brings them back.
+- Without a paid plan, chats whose `lastMessageAt` is more than 30 days ago are hidden and not deleted. They can't be opened or continued, also not by their link. Upgrading brings them back. Jobs and deleting ignore this, so an ad always finishes. (in code)
 
 ### Message
 
@@ -181,7 +180,7 @@ This table is both the to do list for Cloudinary and the record of every credit.
 - `status` is `queued`, `running`, `succeeded` or `failed`. (checked) It only moves forward, and each move names the status it expects, so only one worker can make it. (in code)
 - `failureReason` is set only when the status is `failed`. (checked) It is one of `refused`, `timeout`, `service_error` or `chat_deleted`. Full errors go to the server logs, because they can hold file addresses.
 - `cost` is 1 for every action except `upscale`, which is 0.
-- `userId` pays, and gets the credit back if the attempt fails. In a team this is the person who asked for the ad, or who pressed Try again.
+- `workspaceId` pays, and gets the credit back if the attempt fails. `userId` is the person who asked for the ad, or who pressed Try again.
 - `idempotencyKey` is the `requestId`, plus the position if there is one, and is unique per user. (checked)
 - **One attempt per place.** Each `messageId` and `position` can have only one attempt that hasn't failed. (checked)
 - **Try again** adds a new row with the same message and position. The studio shows the newest, and the failed one stays as history.
@@ -192,11 +191,11 @@ This table is both the to do list for Cloudinary and the record of every credit.
 
 ### Usage
 
-- There is one row per user and month. (checked)
+- There is one row per workspace and month. (checked) A team's row is one pool that all its members spend from.
 - `month` is the first day of the month in UTC. (checked) A new month starts a new row at 0, so nothing has to reset, and unused credits don't carry over.
 - `used` is never below 0. (checked)
-- It is always a person's, and never a team's. Every attempt also saves its `workspaceId`, so a shared team pool can be worked out from past attempts if we add one.
-- The limit is not saved here. It comes from the plan at that moment, so a user who spent 10 on Free and moves to Pro has 190 of 200 left.
+- It doesn't point at `User`, because a team isn't one.
+- The limit is not saved here. It comes from the plan in the session at that moment, so someone who spent 10 on Free and moves to Pro has 190 of 200 left. A team without a plan has a limit of 0. When a plan ends, nothing is taken back.
 
 ## Versions
 
@@ -224,11 +223,15 @@ Steps 1 to 5 are one transaction. If any step is refused, none of them happen.
 1. Add the `User` row if it is missing. Lock it for the rest of the transaction, and stop if it is marked deleted.
 2. Add the `Chat`, or move `lastMessageAt` on the existing one. The update names the workspace and requires an empty `deletedAt`, so 0 rows means "not found".
 3. Save the new photo, if there is one, and then the `Message`.
-4. Charge `Usage` with one statement that adds the cost only if the total stays within the plan's limit. 0 rows means there are too few credits, so the whole request is refused and the user is told how many are left.
-5. Add one `Generation` per ad, with status `queued`.
+4. Add one `Generation` per ad, with status `queued`.
+5. Charge the workspace. First add the month's `Usage` row with 0 if it is missing, in one statement that also locks it. Then add the cost in one statement, only if the total stays within the plan's limit. 0 rows means there are too few credits, so the whole request is refused and the user is told how many are left.
 6. After the transaction, start the tasks at Cloudinary.
 
 **Try again** and **Resize to 16:9** add no message. They skip step 3, and in step 2 they only lock the chat and check it, so the chat doesn't move up the sidebar.
+
+**The order matters.** Every save locks the person, then the chat, then the attempts, and the month last. Finishing an ad takes its attempt and then the month, so two of them can't wait for each other. Charging before adding the attempts made a real deadlock in `npm run check:credits`.
+
+**Never look for the month's row and then create it.** Two teammates can both find it missing, and the second create looks like a repeat of the same send.
 
 **A repeat of the same request** breaks a unique rule, which cancels the transaction. That can be the photo's `publicId` and not only the `requestId`, because the photo is saved first. So after any unique violation, look for the `requestId` first, on the message or in the `idempotencyKey`, and return what it made. Only if there is none is it a real error.
 
@@ -236,21 +239,21 @@ Steps 1 to 5 are one transaction. If any step is refused, none of them happen.
 
 - **It worked:** the status change and the new `Asset` are saved in one transaction.
 - **It failed:** the status change and the refund are saved in one transaction. The status can change to `failed` only once, so there is only one refund.
-- **The refund** goes to the person who paid, whoever caused the failure, and to `chargedMonth`, so a charge on 31 December that fails after midnight returns to December.
+- **The refund** goes to the workspace that paid, whatever its plan is now, and to `chargedMonth`, so a charge on 31 December that fails after midnight returns to December.
 
 ### The check
 
-For every user and month, `Usage.used` equals the total `cost` of the attempts with that `chargedMonth` that didn't fail. If it doesn't, there is a bug. `npm run audit:credits` will run this.
+For every workspace and month, `Usage.used` equals the total `cost` of the attempts with that `chargedMonth` that didn't fail. If it doesn't, there is a bug. `npm run audit:credits` will run this.
 
 ## Deleting
 
-Rows and files live in different places and can't be deleted in one step. So we mark first, delete the files next, and delete the rows last. If the server stops halfway, the cleanup job finds the mark and continues.
+Rows and files live in different places and can't be deleted in one step. So we mark first, delete the files next, and delete the rows last, because the rows are the only list of the files. Every step can run again. If the server stops halfway, the next ad or delete in that space finds the mark and continues (`lib/jobs/cleanup.ts`).
 
 ### A chat
 
-1. In one transaction, set `deletedAt`, and fail and refund every `queued` attempt with the reason `chat_deleted`. The chat disappears for everyone right away, and each waiting attempt is refunded to the person who paid for it.
-2. Wait for `running` attempts to finish. They keep their charge unless they fail, because Cloudinary bills us for them either way.
-3. Delete the files from Cloudinary.
+1. In one transaction, set `deletedAt`, and fail and refund every `queued` attempt with the reason `chat_deleted`. The chat disappears for everyone right away, and each waiting attempt is refunded to the workspace that paid for it.
+2. Wait for `running` attempts to finish. They keep their charge unless they fail, because Cloudinary bills us for them either way. The job of the last one then does the next steps.
+3. Delete the files from Cloudinary, also at the address of every attempt that failed after it started, because its picture may have come too late.
 4. In one transaction, in this order:
    1. Empty `selectedAssetId` on the chat.
    2. Turn its generations into receipts.
@@ -264,22 +267,26 @@ Used credits are not given back. Otherwise people could generate, download and d
 
 ### An account
 
-1. Clerk sends `user.deleted`. We set `deletedAt` on the `User` row, and add the row if there is none.
-2. Delete every personal chat as above, where `workspaceId` is the user's own id. **Their team chats stay**, with their prompts, photos and ads, because the team still uses them. So never delete the folder `users/<user id>`, or teams would lose photos.
-3. Delete the personal receipts and the `Usage` rows. A receipt that timed out waits until its leftover file has been cleaned up, as described below.
-4. Delete the `User` row one day later, unless a team still has rows by this person. By then it holds only an id and two dates. Without this wait, a tab that is still signed in could create the user again.
+It starts on the profile page and not with Clerk's `user.deleted`, and **the login goes last**. So after a failure the person can still sign in and press again. Each step looks at what is left and does only that (`lib/jobs/delete-account.ts`, `lib/clerk/leaving.ts`).
 
-The event can arrive late or twice. A repeat finds the mark or finds nothing, and does no harm.
+1. Ask Clerk for the person's teams. Stop if they are the only admin of a team with other people. A team that nobody else is in is deleted too, but only if the page named it first.
+2. In one transaction, lock the `User`, set `deletedAt`, mark every chat of the personal space and of those teams, and refund their waiting attempts. Stop with nothing changed if an ad is running, or timed out less than 10 minutes ago, because its picture could arrive after the cleanup.
+3. Delete those chats as above. **Chats in other teams stay**, with their prompts, photos and ads, because the team still uses them. So never delete the folder `users/<user id>`, or teams would lose photos.
+4. Delete the photos in the person's folder that no `Asset` names, which are the ones that were never sent, and every late picture.
+5. In one transaction, delete the receipts and the `Usage` rows of those spaces.
+6. In Clerk, end the plans of those teams and delete the teams, then end the person's own plan, and then delete the user.
+
+The `User` row stays, with only an id and two dates. It stops a tab that is still signed in from starting over, and a team's rows point at it. Nothing removes it yet.
 
 Nothing personal is kept. In team chats the person shows as "Former teammate". Someone can sign up again and get the free credits again, but a new email address already allows that.
 
 ### A team
 
-Not built. When a team is deleted in Clerk, nobody can open its chats any more, but its rows and files stay. The cleanup plan has to delete them as above, by `workspaceId`.
+A team goes together with the account of its only person, as above. There is no button for a team alone. When somebody deletes a team or a person in Clerk's own dashboard, nobody can open the chats any more, but the rows and files stay. Cleaning that up is not built.
 
 ### Leftover files
 
-A file can exist with no `Asset` row in two cases, and the cleanup job removes both once they are a day old:
+A file can exist with no `Asset` row in two cases. Deleting the chat or the account removes them, and the sweep, which is not built yet, will remove the others once they are a day old:
 
 - A photo was uploaded and never sent.
 - A result arrived after its attempt had timed out. Its address is `generations/<generationId>`, so it can be found from the failed row.
@@ -296,7 +303,7 @@ Each one serves a query the app makes often. Unique rules bring their own index 
 | `Asset` | `chatId`, `createdAt` | the chat's newest photo, and deleting |
 | `Generation` | `status`, `createdAt`, where unfinished | the cleanup job |
 | `Generation` | `chatId` | deleting a chat |
-| `Generation` | `userId`, `chargedMonth` | the credit check |
+| `Generation` | `workspaceId`, `chargedMonth` | the credit check |
 
 ## How the studio reads it
 
@@ -304,7 +311,7 @@ The shapes in `lib/data/types.ts` stay the same, so no component changes.
 
 - **Messages.** One `Message` row becomes two bubbles, the user's words and the studio's reply. The reply uses the row's id, because that is the one the studio asks about every 2 seconds.
 - **Ads.** `Ad.id` is the `Generation` id, because an ad needs an id before its picture exists. `selectedAdId` is found through the open asset's `generationId`.
-- **Credits.** `Account.credits` is the limit minus `used`, and never below 0. After moving from Pro to Free, `used` can be above the limit.
+- **Generations left.** `Account.left` is the limit minus `used`, and never below 0. After moving from Pro to Free, `used` can be above the limit.
 
 ## Why it is built this way
 
@@ -318,7 +325,8 @@ The shapes in `lib/data/types.ts` stay the same, so no component changes.
 | Save the model on each attempt | adding it later | we can then compare quality and failures when the model changes, and past attempts can't be filled in |
 | `workspaceId` on every table | looking it up through the chat | every query can filter by owner, and the database checks that it matches |
 | One owner column for teams and people | an empty team column for personal rows | one filter is always the same, and a forgotten "is empty" can't show team chats in personal or the other way round |
-| The sender pays | a credit pool for each team | making more teams never makes more credits. Decide again in the billing plan |
+| The open workspace pays | the sender pays | a team buys one pool for everyone. A team without a plan has 0, so making more teams still never makes more credits |
+| Plans only in Clerk, read from the session | a copy kept up to date by webhooks | a copy can arrive late or twice, and then there are two answers to who has paid |
 | Teams only in Clerk | our own team and member tables | one source of truth, and nothing to keep in step |
 | Charge first, refund on failure | charge at the end | two tabs could otherwise spend the same credit |
 | Mark, then delete | delete right away | a crash would otherwise leave files that nothing points to |
@@ -328,6 +336,5 @@ The shapes in `lib/data/types.ts` stay the same, so no component changes.
 
 None of these change a table today.
 
-- **Free history limit.** How many chats, or how many days, a Free user sees. Decide it in the billing plan.
 - **Photo library.** Look at this again when fingerprints show many people uploading the same photo in several chats. It would move photos from the chat to the user, and change the rules for the same chat and for deleting.
 - **Merged accounts.** Clerk can merge two users and send `user.merged`. AdMaker never merges users, so this is not handled.
