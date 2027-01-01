@@ -1,10 +1,11 @@
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
+import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import { SameWorkspace } from "@/app/_parts/same-workspace";
 import perfume from "@/app/_photos/perfume.jpg";
 import { Barcode } from "@/components/ui/barcode";
-import { Button } from "@/components/ui/button";
 import { Frame } from "@/components/ui/frame";
 import { Glow } from "@/components/ui/glow";
 import { Header } from "@/components/ui/header";
@@ -12,8 +13,9 @@ import { Pill } from "@/components/ui/pill";
 import { findCaller } from "@/lib/auth";
 import { getAccount } from "@/lib/data/chats";
 import { headerLinks } from "@/lib/links";
-import { PLANS } from "@/lib/plans";
+import { type PlanKey, PLANS } from "@/lib/plans";
 import { withTimeout } from "@/lib/with-timeout";
+import { PlanButton, VisitorButton } from "./_parts/plan-buttons";
 import { PlanCard } from "./_parts/plan-card";
 
 export const metadata: Metadata = {
@@ -28,28 +30,26 @@ async function AccountHeader() {
   const caller = await findCaller();
   if (!caller) return visitorHeader;
 
-  // The plans don't need the database, so without it only the credits are missing.
-  const account = await withTimeout(getAccount(caller), 5000).catch(() => {
-    console.error("The pricing page could not read the credits.");
-    return null;
+  // The plans don't need the database, so without it only the generations left are missing.
+  const account = await withTimeout(getAccount(caller), 5000).catch((problem) => {
+    // A preloaded page stops here on purpose, and only Next.js may catch that.
+    unstable_rethrow(problem);
+    console.error("The pricing page could not read the generations left.");
+    return undefined;
   });
-  return <Header active="pricing" hrefs={headerLinks} credits={account?.credits} />;
-}
-
-const getStarted = (
-  <Button variant="secondary" size="xl" href="/sign-up" prefetch={false}>
-    Get started
-  </Button>
-);
-
-async function FreeButton() {
-  if (!(await findCaller())) return getStarted;
   return (
-    <Button variant="secondary" size="xl" href={headerLinks.studio}>
-      Open studio
-    </Button>
+    <>
+      <SameWorkspace workspaceId={caller.workspaceId} plan={caller.allowed.plan} />
+      <Header active="pricing" hrefs={headerLinks} account={account} />
+    </>
   );
 }
+
+const cards = [
+  { plan: "free", pill: "sage" },
+  { plan: "pro", pill: "mint", glow: true },
+  { plan: "team", pill: "outline" },
+] as const satisfies { plan: PlanKey; pill: string; glow?: boolean }[];
 
 function Intro() {
   return (
@@ -87,7 +87,7 @@ function Intro() {
   );
 }
 
-/** Open to everyone. Payment isn't connected yet, so only Free has a button that works. */
+/** Open to everyone. A plan is bought in Clerk's checkout, for the space that is open. */
 export default function PricingPage() {
   return (
     <div className="mx-auto flex w-full max-w-[1448px] flex-1 flex-col px-4 pt-4 pb-6 lg:px-6.5 lg:pt-5">
@@ -105,21 +105,13 @@ export default function PricingPage() {
             aria-label="Plans"
             className="grid gap-4 max-lg:mx-auto max-lg:w-full max-lg:max-w-xl lg:grid-cols-3 xl:py-12"
           >
-            <PlanCard plan={PLANS.free} pill="sage">
-              <Suspense fallback={getStarted}>
-                <FreeButton />
-              </Suspense>
-            </PlanCard>
-            <PlanCard plan={PLANS.pro} pill="mint" glow>
-              <Button variant="action" size="xl" disabled>
-                Coming soon
-              </Button>
-            </PlanCard>
-            <PlanCard plan={PLANS.team} pill="outline">
-              <Button variant="secondary" size="xl" disabled>
-                Coming soon
-              </Button>
-            </PlanCard>
+            {cards.map(({ plan, ...look }) => (
+              <PlanCard key={plan} plan={PLANS[plan]} {...look}>
+                <Suspense fallback={<VisitorButton plan={plan} />}>
+                  <PlanButton plan={plan} />
+                </Suspense>
+              </PlanCard>
+            ))}
           </section>
         </Frame>
       </main>

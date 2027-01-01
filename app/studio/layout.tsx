@@ -1,26 +1,27 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { SameWorkspace } from "@/app/_parts/same-workspace";
 import { Header } from "@/components/ui/header";
 import { requireCaller } from "@/lib/auth";
-import { getAccount, listChats } from "@/lib/data/chats";
+import { countHiddenChats, getAccount, listChats } from "@/lib/data/chats";
 import { headerLinks } from "@/lib/links";
 import { ChatSidebar } from "./_parts/chat-sidebar";
 import { SidebarFallback } from "./_parts/fallbacks";
-import { SameWorkspace } from "./_parts/same-workspace";
 
 export const metadata: Metadata = { title: "Studio · AdMaker" };
 
 async function AccountHeader() {
-  const { credits } = await getAccount(await requireCaller());
-  return <Header active="studio" hrefs={headerLinks} credits={credits} />;
+  const account = await getAccount(await requireCaller());
+  return <Header active="studio" hrefs={headerLinks} account={account} />;
 }
 
 async function Chats() {
   const caller = await requireCaller();
+  const [chats, hidden] = await Promise.all([listChats(caller), countHiddenChats(caller)]);
   return (
     <>
-      <SameWorkspace workspaceId={caller.workspaceId} />
-      <ChatSidebar chats={await listChats(caller)} />
+      <SameWorkspace workspaceId={caller.workspaceId} plan={caller.allowed.plan} />
+      <ChatSidebar chats={chats} hidden={hidden} />
     </>
   );
 }
