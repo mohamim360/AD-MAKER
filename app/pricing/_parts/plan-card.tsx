@@ -36,8 +36,8 @@ function linesOf(plan: Plan): ReactNode[] {
     <>
       <b>{plan.variations}</b> variations per prompt
     </>,
-    plan.hdDownload ? "HD downloads" : "Exports in 1:1, 4:5 and 16:9",
-    plan.fullHistory ? "Full chat history" : "Limited chat history",
+    plan.hdDownload ? "HD downloads, coming soon" : "Exports in 1:1, 4:5 and 16:9",
+    plan.historyDays ? `${plan.historyDays} days of chat history` : "Full chat history",
   ];
 }
 

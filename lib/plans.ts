@@ -1,6 +1,7 @@
 /*
  * What each plan costs and includes, written only here. The pricing page shows it, and
- * billing will enforce it. Until then everyone has `UNTIL_BILLING` in `lib/data/ledger.ts`.
+ * `lib/entitlements.ts` enforces it. Clerk has its own copy of the prices, and
+ * `npm run check:plans` compares the two.
  */
 
 export type Plan = {
@@ -15,9 +16,10 @@ export type Plan = {
   variations: number;
   /** How many people share the plan. */
   people: number;
+  /** Not built yet, so the cards say "coming soon". */
   hdDownload: boolean;
-  /** Without it, older chats are hidden and not deleted. */
-  fullHistory: boolean;
+  /** How many days back chats are shown, or null for all. Older ones are hidden, not deleted. */
+  historyDays: number | null;
 };
 
 export const PLANS = {
@@ -29,7 +31,7 @@ export const PLANS = {
     variations: 2,
     people: 1,
     hdDownload: false,
-    fullHistory: false,
+    historyDays: 30,
   },
   pro: {
     name: "Pro",
@@ -39,7 +41,7 @@ export const PLANS = {
     variations: 4,
     people: 1,
     hdDownload: true,
-    fullHistory: true,
+    historyDays: null,
   },
   team: {
     name: "Team",
@@ -49,7 +51,7 @@ export const PLANS = {
     variations: 4,
     people: 5,
     hdDownload: true,
-    fullHistory: true,
+    historyDays: null,
   },
 } as const satisfies Record<string, Plan>;
 

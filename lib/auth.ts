@@ -1,19 +1,34 @@
 import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { notFound } from "next/navigation";
+import { type Allowed, allowedFor } from "@/lib/entitlements";
 
 /**
- * Who is asking, and whose work is open. Both come from the session, never from the browser.
+ * Who is asking, whose work is open, and what that space may do. All of it comes from one
+ * signed session and never from the browser, so a limit can't belong to another space.
  *
- * `workspaceId` owns the data: the open team's id, or the person's own id when no team is
- * open. `userId` is the person, who also pays. Reads and writes filter by `workspaceId`.
+ * `workspaceId` owns the data and pays: the open team's id, or the person's own id when no
+ * team is open. `userId` is the person. Reads and writes filter by `workspaceId`.
+ *
+ * The session is at most 60 seconds old. So is its answer about a plan that just ended.
  */
-export type Caller = { userId: string; workspaceId: string; isAdmin: boolean };
+export type Caller = {
+  userId: string;
+  workspaceId: string;
+  isAdmin: boolean;
+  allowed: Allowed;
+};
 
-type Session = { userId: string; orgId?: string | null; orgRole?: string | null };
+type Session = Parameters<typeof allowedFor>[0] & { userId: string; orgRole?: string | null };
 
-function toCaller({ userId, orgId, orgRole }: Session): Caller {
-  return { userId, workspaceId: orgId ?? userId, isAdmin: orgRole === "org:admin" };
+function toCaller(session: Session): Caller {
+  const { userId, orgId, orgRole } = session;
+  return {
+    userId,
+    workspaceId: orgId ?? userId,
+    isAdmin: orgRole === "org:admin",
+    allowed: allowedFor(session),
+  };
 }
 
 /**
