@@ -222,10 +222,11 @@ async function addChat(tx: Tx, userId: string, sample: SampleChat) {
     // A failed attempt was refunded, so it was never spent.
     const spent = ads.filter((status) => status !== "failed").length;
     if (!spent) continue;
-    const added = await Usage.where({ userId, month }).updateAndCount((usage, { fns }) => ({
+    const space = { workspaceId: userId, month };
+    const added = await Usage.where(space).updateAndCount((usage, { fns }) => ({
       used: fns.add(usage.used, spent),
     }));
-    if (!added) await Usage.create({ userId, month, used: spent });
+    if (!added) await Usage.create({ ...space, used: spent });
   }
 }
 

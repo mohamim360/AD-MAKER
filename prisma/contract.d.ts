@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'fa837ca22cc2cda4927f540ba2353ea05d5ea633e3d1d2d1e4b21067f4b09c39'>;
+  StorageHashBase<'e270847a211708147ce6bdf18619b1a765eadc2079a143b34062ee1550279704'>;
 export type ExecutionHash =
   ExecutionHashBase<'e4d78bc390644cd07db1744d8dca5c74c86cc37085042afb4938c7525d26bb3c'>;
 export type ProfileHash =
@@ -469,9 +469,8 @@ export namespace Models {
   export type public_Usage = {
     month: FieldOutputTypes['public']['Usage']['month'];
     used: FieldOutputTypes['public']['Usage']['used'];
-    userId: FieldOutputTypes['public']['Usage']['userId'];
-    user: public_User;
-    readonly [RelationKeys]?: 'user';
+    workspaceId: FieldOutputTypes['public']['Usage']['workspaceId'];
+    readonly [RelationKeys]?: never;
   };
   export type public_User = {
     createdAt: FieldOutputTypes['public']['User']['createdAt'];
@@ -481,8 +480,7 @@ export namespace Models {
     chats: public_Chat[];
     generations: public_Generation[];
     messages: public_Message[];
-    usage: public_Usage[];
-    readonly [RelationKeys]?: 'assets' | 'chats' | 'generations' | 'messages' | 'usage';
+    readonly [RelationKeys]?: 'assets' | 'chats' | 'generations' | 'messages';
   };
 }
 
@@ -916,9 +914,9 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
-                  readonly name: 'generation_month_0afdeb00';
+                  readonly name: 'generation_month_931b4578';
                   readonly prefix: 'generation_month';
-                  readonly columns: readonly ['userId', 'chargedMonth'];
+                  readonly columns: readonly ['workspaceId', 'chargedMonth'];
                   readonly unique: false;
                 },
                 {
@@ -1113,30 +1111,17 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly userId: {
+                readonly workspaceId: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['userId', 'month'] };
+              primaryKey: { readonly columns: readonly ['workspaceId', 'month'] };
               uniques: readonly [];
               indexes: readonly [];
-              foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'Usage';
-                    readonly columns: readonly ['userId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'User';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-              ];
+              foreignKeys: readonly [];
             };
             readonly User: {
               columns: {
@@ -1798,29 +1783,19 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
-              readonly userId: {
+              readonly workspaceId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
             };
-            readonly relations: {
-              readonly user: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['userId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-            };
+            readonly relations: Record<string, never>;
             readonly storage: {
               readonly table: 'Usage';
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly month: { readonly column: 'month' };
                 readonly used: { readonly column: 'used' };
-                readonly userId: { readonly column: 'userId' };
+                readonly workspaceId: { readonly column: 'workspaceId' };
               };
             };
           };
@@ -1882,17 +1857,6 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'Message';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['userId'];
-                };
-              };
-              readonly usage: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Usage';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {

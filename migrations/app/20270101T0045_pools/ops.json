@@ -1,0 +1,224 @@
+[
+  {
+    "id": "renameColumn.Usage.userId",
+    "label": "Rename column \"Usage\".\"userId\" to \"workspaceId\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "workspaceId",
+        "table": "Usage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"userId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Usage",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"userId\" on \"Usage\""
+        }
+      },
+      {
+        "description": "ensure column \"workspaceId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Usage",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"workspaceId\" on \"Usage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename column \"userId\" to \"workspaceId\"",
+        "sql": "ALTER TABLE \"public\".\"Usage\" RENAME COLUMN \"userId\" TO \"workspaceId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"workspaceId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Usage",
+          "workspaceId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"workspaceId\" on \"Usage\""
+        }
+      },
+      {
+        "description": "verify column \"userId\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Usage",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"userId\" on \"Usage\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.Usage.Usage_userId_fkey",
+    "label": "Drop constraint \"Usage_userId_fkey\" on \"Usage\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Usage_userId_fkey",
+        "table": "Usage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Usage_userId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Usage_userId_fkey",
+          "public",
+          "\"public\".\"Usage\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Usage_userId_fkey\" on \"Usage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"Usage_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Usage\" DROP CONSTRAINT \"Usage_userId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Usage_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Usage_userId_fkey",
+          "public",
+          "\"public\".\"Usage\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Usage_userId_fkey\" on \"Usage\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.Generation.generation_month_0afdeb00",
+    "label": "Drop index \"generation_month_0afdeb00\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "generation_month_0afdeb00",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"generation_month_0afdeb00\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"generation_month_0afdeb00\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"generation_month_0afdeb00\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"generation_month_0afdeb00\"",
+        "sql": "DROP INDEX \"public\".\"generation_month_0afdeb00\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"generation_month_0afdeb00\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"generation_month_0afdeb00\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"generation_month_0afdeb00\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.Generation.generation_month_931b4578",
+    "label": "Create index \"generation_month_931b4578\" on \"Generation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "generation_month_931b4578",
+        "table": "Generation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"generation_month_931b4578\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"generation_month_931b4578\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"generation_month_931b4578\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"generation_month_931b4578\"",
+        "sql": "CREATE INDEX \"generation_month_931b4578\" ON \"public\".\"Generation\" (\"workspaceId\", \"chargedMonth\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"generation_month_931b4578\" exists on \"Generation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"generation_month_931b4578\"",
+          "i",
+          "I",
+          "\"public\".\"Generation\"",
+          "btree",
+          "[\"workspaceId\",\"chargedMonth\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  }
+]

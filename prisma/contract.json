@@ -1136,7 +1136,7 @@
                   "kind": "scalar"
                 }
               },
-              "userId": {
+              "workspaceId": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -1144,24 +1144,7 @@
                 }
               }
             },
-            "relations": {
-              "user": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "userId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "User",
-                  "namespace": "public"
-                }
-              }
-            },
+            "relations": {},
             "storage": {
               "fields": {
                 "month": {
@@ -1170,8 +1153,8 @@
                 "used": {
                   "column": "used"
                 },
-                "userId": {
-                  "column": "userId"
+                "workspaceId": {
+                  "column": "workspaceId"
                 }
               },
               "namespaceId": "public",
@@ -1266,21 +1249,6 @@
                 },
                 "to": {
                   "model": "Message",
-                  "namespace": "public"
-                }
-              },
-              "usage": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "userId"
-                  ]
-                },
-                "to": {
-                  "model": "Usage",
                   "namespace": "public"
                 }
               }
@@ -1954,10 +1922,10 @@
                 },
                 {
                   "columns": [
-                    "userId",
+                    "workspaceId",
                     "chargedMonth"
                   ],
-                  "name": "generation_month_0afdeb00",
+                  "name": "generation_month_931b4578",
                   "prefix": "generation_month",
                   "unique": false
                 },
@@ -2172,34 +2140,17 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
-                "userId": {
+                "workspaceId": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
                 }
               },
-              "foreignKeys": [
-                {
-                  "source": {
-                    "columns": [
-                      "userId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Usage"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "User"
-                  }
-                }
-              ],
+              "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
                 "columns": [
-                  "userId",
+                  "workspaceId",
                   "month"
                 ]
               },
@@ -2293,7 +2244,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "fa837ca22cc2cda4927f540ba2353ea05d5ea633e3d1d2d1e4b21067f4b09c39"
+    "storageHash": "e270847a211708147ce6bdf18619b1a765eadc2079a143b34062ee1550279704"
   },
   "execution": {
     "executionHash": "e4d78bc390644cd07db1744d8dca5c74c86cc37085042afb4938c7525d26bb3c",
