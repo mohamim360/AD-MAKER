@@ -17,17 +17,18 @@ const pills: { label: string; plan: PlanKey | null; left: number }[] = [
 ];
 
 /** Made up spaces, so their upgrade buttons stay off. */
-const person: Caller = {
+export const person: Caller = {
   userId: "user_sample",
   workspaceId: "user_sample",
   isAdmin: false,
   allowed: allowedFor({ has: () => false }),
 };
-const team: Caller = { ...person, workspaceId: "org_sample" };
+export const team: Caller = { ...person, workspaceId: "org_sample" };
 
 const blocked = (plan: PlanKey | null, canBuy: boolean): Account => ({
   plan,
   limit: plan ? PLANS[plan].generations : 0,
+  used: plan ? PLANS[plan].generations : 0,
   left: 0,
   renewsOn: "2027-02-01",
   maxVariations: 2,

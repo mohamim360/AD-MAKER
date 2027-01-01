@@ -155,11 +155,13 @@ export async function getAccount(caller: Caller): Promise<Account> {
   await connection();
   const { userId, workspaceId, isAdmin, allowed } = caller;
   const { plan, generations: limit, variations: maxVariations } = allowed;
+  const used = await usedThisMonth(workspaceId);
   // After a cheaper plan starts, more can be used than it allows.
-  const left = plan ? Math.max(0, limit - (await usedThisMonth(workspaceId))) : 0;
+  const left = plan ? Math.max(0, limit - used) : 0;
   return {
     plan,
     limit,
+    used,
     left,
     renewsOn: nextMonth(new Date()),
     maxVariations,

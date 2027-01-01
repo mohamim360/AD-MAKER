@@ -1,5 +1,6 @@
 import { Bell, Box, Tag, Zap } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { type PlanKey, PLANS } from "@/lib/plans";
 import { cx } from "./cx";
 import { IconButton } from "./icon-button";
@@ -20,6 +21,8 @@ type HeaderProps = {
   hrefs: Record<(typeof tabs)[number]["id"], string>;
   /** Leave out when signed out. */
   account?: HeaderAccount;
+  /** The link to the profile. Leave out when signed out. */
+  profile?: ReactNode;
   /** Turn off on pages for signed out visitors. */
   prefetch?: false;
   className?: string;
@@ -43,7 +46,7 @@ function PlanPill({ plan, left }: HeaderAccount) {
   );
 }
 
-export function Header({ active, hrefs, account, prefetch, className }: HeaderProps) {
+export function Header({ active, hrefs, account, profile, prefetch, className }: HeaderProps) {
   return (
     <header
       className={cx(
@@ -85,6 +88,7 @@ export function Header({ active, hrefs, account, prefetch, className }: HeaderPr
           shape="round"
           className="max-lg:size-11"
         />
+        {profile}
       </div>
     </header>
   );

@@ -80,6 +80,8 @@ export type Account = {
   plan: PlanKey | null;
   /** Generations a month, shared by everyone in the space. */
   limit: number;
+  /** Generations used this month, also by others in the space. */
+  used: number;
   /** Generations left this month. 0 is also the answer without a plan. */
   left: number;
   /** ISO date of the day when the month's generations are new again. */

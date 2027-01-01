@@ -5,6 +5,8 @@ import type { IconType } from "./icons";
 const shapes = {
   square: "h-10 w-icon-button rounded-tile border-line-soft pointer-coarse:h-icon-button",
   round: "size-round rounded-pill border-line-soft",
+  /** On the corner of a photo. */
+  badge: "size-10.5 rounded-pill border-line-strong bg-cream [&>svg]:size-4.5",
   /** No outline, for use inside another control or a row. */
   plain: "size-control rounded-pill border-transparent",
 };

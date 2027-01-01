@@ -1,7 +1,11 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { CheckoutButton, SubscriptionDetailsButton } from "@clerk/nextjs/experimental";
+import {
+  CheckoutButton,
+  SubscriptionDetailsButton,
+  useSubscription,
+} from "@clerk/nextjs/experimental";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +14,8 @@ import { headerLinks } from "@/lib/links";
 import { useTab } from "./use-tab";
 
 /*
- * Buying and managing a plan, in Clerk's own windows. Clerk calls these two buttons
- * experimental, so only this file uses them. Check them after every update of
+ * Buying and managing a plan, in Clerk's own windows, and the day it costs money again. Clerk
+ * calls all of this experimental, so only this file uses it. Check them after every update of
  * `@clerk/nextjs`.
  */
 
@@ -65,8 +69,8 @@ export function UpgradeButton({
       planPeriod="month"
       for={payerOf(plan)}
       onSubscriptionComplete={showNewPlan}
-      // Someone who pays in the studio stays where they are.
-      newSubscriptionRedirectUrl={path.startsWith(headerLinks.studio) ? path : headerLinks.studio}
+      // Someone who pays in the studio or on their profile stays where they are.
+      newSubscriptionRedirectUrl={path === headerLinks.pricing ? headerLinks.studio : path}
     >
       {button}
     </CheckoutButton>
@@ -74,12 +78,18 @@ export function UpgradeButton({
 }
 
 /** Opens the plan, its card and its invoices, and that is also where it is cancelled. */
-export function ManageButton({ plan, workspaceId, size, children }: PlanButtonProps) {
+export function ManageButton({
+  plan,
+  workspaceId,
+  size,
+  variant = "secondary",
+  children,
+}: PlanButtonProps & { variant?: "secondary" | "action" }) {
   const isOpen = useIsOpen(workspaceId);
   const showNewPlan = useNewPlan();
 
   const button = (
-    <Button variant="secondary" size={size} disabled={!isOpen}>
+    <Button variant={variant} size={size} disabled={!isOpen}>
       {children}
     </Button>
   );
@@ -89,4 +99,22 @@ export function ManageButton({ plan, workspaceId, size, children }: PlanButtonPr
       {button}
     </SubscriptionDetailsButton>
   );
+}
+
+/**
+ * When the plan costs money again, or ends after it was cancelled. Without `date`, Clerk
+ * didn't answer or is still loading.
+ */
+export function useBillingDate({
+  plan,
+  workspaceId,
+}: Pick<PlanButtonProps, "plan" | "workspaceId">): { date: Date | null; isEnd: boolean } {
+  const isOpen = useIsOpen(workspaceId);
+  const { data } = useSubscription({ for: payerOf(plan), enabled: isOpen });
+  const item = data?.subscriptionItems.find(
+    (one) => one.plan.slug === plan && one.status === "active",
+  );
+  if (!item) return { date: null, isEnd: false };
+  if (item.canceledAt) return { date: item.periodEnd, isEnd: true };
+  return { date: data?.nextPayment?.date ?? item.periodEnd, isEnd: false };
 }

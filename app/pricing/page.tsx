@@ -1,8 +1,9 @@
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
-import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import { tryAccount } from "@/app/_parts/account";
+import { ProfileLink } from "@/app/_parts/profile-link";
 import { SameWorkspace } from "@/app/_parts/same-workspace";
 import perfume from "@/app/_photos/perfume.jpg";
 import { Barcode } from "@/components/ui/barcode";
@@ -11,10 +12,8 @@ import { Glow } from "@/components/ui/glow";
 import { Header } from "@/components/ui/header";
 import { Pill } from "@/components/ui/pill";
 import { findCaller } from "@/lib/auth";
-import { getAccount } from "@/lib/data/chats";
 import { headerLinks } from "@/lib/links";
 import { type PlanKey, PLANS } from "@/lib/plans";
-import { withTimeout } from "@/lib/with-timeout";
 import { PlanButton, VisitorButton } from "./_parts/plan-buttons";
 import { PlanCard } from "./_parts/plan-card";
 
@@ -30,17 +29,16 @@ async function AccountHeader() {
   const caller = await findCaller();
   if (!caller) return visitorHeader;
 
-  // The plans don't need the database, so without it only the generations left are missing.
-  const account = await withTimeout(getAccount(caller), 5000).catch((problem) => {
-    // A preloaded page stops here on purpose, and only Next.js may catch that.
-    unstable_rethrow(problem);
-    console.error("The pricing page could not read the generations left.");
-    return undefined;
-  });
+  const account = await tryAccount(caller);
   return (
     <>
       <SameWorkspace workspaceId={caller.workspaceId} plan={caller.allowed.plan} />
-      <Header active="pricing" hrefs={headerLinks} account={account} />
+      <Header
+        active="pricing"
+        hrefs={headerLinks}
+        account={account}
+        profile={<ProfileLink />}
+      />
     </>
   );
 }
