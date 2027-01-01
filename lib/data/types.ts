@@ -1,3 +1,4 @@
+import type { PlanKey } from "@/lib/plans";
 import type { Headline } from "@/lib/studio/headline";
 import type { Tool } from "@/lib/studio/limits";
 
@@ -73,8 +74,17 @@ export type People = Record<string, Sender>;
 /** What changed in a team chat since the browser last asked. */
 export type ChatNews = Pick<Chat, "messages" | "attempts"> & { people: People };
 
-/** What the user may do. Clerk owns who they are, so there is no name or photo here. */
+/** The open space's plan and what is left of it. Clerk owns names and photos. */
 export type Account = {
-  credits: number;
+  /** Null for a team without a plan, which can't make ads. */
+  plan: PlanKey | null;
+  /** Generations a month, shared by everyone in the space. */
+  limit: number;
+  /** Generations left this month. 0 is also the answer without a plan. */
+  left: number;
+  /** ISO date of the day when the month's generations are new again. */
+  renewsOn: string;
   maxVariations: number;
+  /** Only admins buy a team's plan. Everyone buys their own. */
+  canBuy: boolean;
 };

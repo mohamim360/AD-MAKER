@@ -1,5 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
+import { cache } from "react";
 import type { Caller } from "@/lib/auth";
 import type { Picture } from "@/lib/cloudinary/ad-urls";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/photos";
@@ -16,15 +17,17 @@ import type {
 import { db, type Tx } from "@/prisma/db";
 import { addAds } from "./generations";
 import { adImages, isSample, photoUrl, sourceUrl } from "./images";
-import { monthOf, refund, Refused, saveOnce, type SaveProblem, UNTIL_BILLING } from "./ledger";
+import { monthOf, nextMonth, refund, Refused, saveOnce, type SaveProblem } from "./ledger";
 import type { Account, Ad, AdFormat, Chat, ChatSummary, Message } from "./types";
+import { shownSince, visibleChats } from "./visible";
 
 /*
  * Every read and write the studio makes. The tables and their rules are in
  * `docs/data-model.md`.
  *
- * - The caller comes first. Chats belong to their `workspaceId`, and data from anywhere else
- *   looks the same as missing data. Their `userId` is who did it, and who pays.
+ * - The caller comes first. Chats belong to their `workspaceId`, which also pays, and data
+ *   from anywhere else looks the same as missing data. Their `userId` is who did it.
+ * - So do chats that are older than the plan shows. See `visible.ts`.
  * - A message is one row and two bubbles: the user's words, and a reply that is
  *   worked out from the ads and never saved.
  * - An ad's id is its attempt's id, because it needs one before its picture exists.
@@ -33,10 +36,8 @@ import type { Account, Ad, AdFormat, Chat, ChatSummary, Message } from "./types"
  * ahead of the visit.
  */
 
-/** The open space's chats that are not deleted. Every query about chats starts here. */
-function chatsOf({ workspaceId }: Caller) {
-  return db.orm.public.Chat.where({ workspaceId, deletedAt: null });
-}
+/** The chats the open space shows. Every read of chats starts here. */
+const chatsOf = (caller: Caller) => visibleChats(db.orm, caller);
 
 /** The open space's messages, with everything their two bubbles show. */
 function messagesOf({ workspaceId }: Caller) {
@@ -143,16 +144,26 @@ function toBubbles(row: MessageRow): Message[] {
   return reply ? [prompt, reply] : [prompt];
 }
 
-/** The person's own credits, whichever space is open. */
-export async function getAccount({ userId }: Caller): Promise<Account> {
+/** Asked once per page, because the header and the page both need it. */
+const usedThisMonth = cache(async (workspaceId: string) => {
+  const month = monthOf(new Date());
+  return (await db.orm.public.Usage.where({ workspaceId, month }).first())?.used ?? 0;
+});
+
+/** The open space's plan, and what is left of its month. */
+export async function getAccount(caller: Caller): Promise<Account> {
   await connection();
-  const usage = await db.orm.public.Usage.where({
-    userId,
-    month: monthOf(new Date()),
-  }).first();
+  const { userId, workspaceId, isAdmin, allowed } = caller;
+  const { plan, generations: limit, variations: maxVariations } = allowed;
+  // After a cheaper plan starts, more can be used than it allows.
+  const left = plan ? Math.max(0, limit - (await usedThisMonth(workspaceId))) : 0;
   return {
-    credits: Math.max(0, UNTIL_BILLING.credits - (usage?.used ?? 0)),
-    maxVariations: UNTIL_BILLING.variations,
+    plan,
+    limit,
+    left,
+    renewsOn: nextMonth(new Date()),
+    maxVariations,
+    canBuy: isAdmin || workspaceId === userId,
   };
 }
 
@@ -175,6 +186,18 @@ export async function listChats(caller: Caller): Promise<ChatSummary[]> {
     updatedAt: lastMessageAt.toISOString(),
     canDelete: caller.isAdmin || userId === caller.userId,
   }));
+}
+
+/** How many chats are older than the open space's plan shows. */
+export async function countHiddenChats(caller: Caller): Promise<number> {
+  await connection();
+  const since = shownSince(caller);
+  if (!since) return 0;
+  const { workspaceId } = caller;
+  const { hidden } = await db.orm.public.Chat.where({ workspaceId, deletedAt: null })
+    .where((chat) => chat.lastMessageAt.lt(since))
+    .aggregate((aggregate) => ({ hidden: aggregate.count() }));
+  return hidden;
 }
 
 export async function getChat(caller: Caller, chatId: string): Promise<Chat | null> {
@@ -213,11 +236,10 @@ export async function getMessage(
   messageId: string,
 ): Promise<Message | null> {
   await connection();
-  const row = await messagesOf(caller)
-    .where({ id: messageId })
-    .where((message) => message.chat.some((chat) => chat.deletedAt.isNull()))
-    .first();
-  return row && toReply(row);
+  const row = await messagesOf(caller).where({ id: messageId }).first();
+  const since = shownSince(caller);
+  if (!row || row.chat.deletedAt || (since && row.chat.lastMessageAt < since)) return null;
+  return toReply(row);
 }
 
 /** `adIds` are the new ads to make. A repeat of an earlier request has none. */
@@ -279,8 +301,8 @@ async function addToChat(
     requestId,
     photoAssetId: photo && source.id,
   });
-  // A chat made with more variations still works when the user's limit is lower.
-  const count = Math.min(variations, UNTIL_BILLING.variations);
+  // A chat made with more variations still works when the plan allows fewer.
+  const count = Math.min(variations, caller.allowed.variations);
   const adIds = await addAds(tx, caller, {
     action: "generate",
     chatId,
@@ -317,12 +339,10 @@ export async function startChat(
  * Moves a chat to the top of the list and locks it. No ad is open afterwards, so the studio
  * shows the newest ones, which are about to be made.
  */
-async function touchChat(tx: Tx, { workspaceId }: Caller, chatId: string) {
-  const [chat] = await tx.orm.public.Chat.where({
-    id: chatId,
-    workspaceId,
-    deletedAt: null,
-  }).updateAll({ lastMessageAt: new Date(), selectedAssetId: null });
+async function touchChat(tx: Tx, caller: Caller, chatId: string) {
+  const [chat] = await visibleChats(tx.orm, caller)
+    .where({ id: chatId })
+    .updateAll({ lastMessageAt: new Date(), selectedAssetId: null });
   if (!chat) throw new Refused({ problem: "no chat" });
   return chat;
 }
@@ -398,12 +418,12 @@ export async function fillSides(
   caller: Caller,
   { chatId, adId, requestId }: FillSidesInput,
 ): Promise<Saved | SaveProblem> {
-  const { userId, workspaceId } = caller;
   return saveOnce(
-    userId,
+    caller.userId,
     async (tx) => {
       // Locked, so the chat can't be deleted halfway.
-      const chat = await tx.orm.public.Chat.where({ id: chatId, workspaceId, deletedAt: null })
+      const chat = await visibleChats(tx.orm, caller)
+        .where({ id: chatId })
         .forNoKeyUpdate()
         .first();
       if (!chat) throw new Refused({ problem: "no chat" });
@@ -490,16 +510,14 @@ export async function deleteChat(
       workspaceId,
       status: "queued",
     }).updateAll({ status: "failed", failureReason: "chat_deleted", finishedAt: now });
-    // Each ad's credit goes back to the person who paid. Always in the same order, so two
-    // deletes that refund the same people can't wait for each other.
-    const refunds = new Map<string, { payer: string; month: string; cost: number }>();
-    for (const { userId: payer, chargedMonth: month, cost } of stopped) {
-      const key = `${payer} ${month}`;
-      refunds.set(key, { payer, month, cost: (refunds.get(key)?.cost ?? 0) + cost });
+    // Each credit goes back to the month that paid. Always in the same order, so two deletes
+    // in one team can't wait for each other.
+    const refunds = new Map<string, number>();
+    for (const { chargedMonth, cost } of stopped) {
+      refunds.set(chargedMonth, (refunds.get(chargedMonth) ?? 0) + cost);
     }
-    for (const key of [...refunds.keys()].sort()) {
-      const { payer, month, cost } = refunds.get(key)!;
-      await refund(tx, payer, month, cost);
+    for (const [month, cost] of [...refunds].sort(([a], [b]) => a.localeCompare(b))) {
+      await refund(tx, workspaceId, month, cost);
     }
     return true;
   });

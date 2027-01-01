@@ -50,13 +50,15 @@ const problems = {
   "sample ad": "This is a sample picture. Make an ad from your own photo to edit it.",
   "photo used": "That photo is already in a chat. Add it again.",
   "account deleted": "This account was deleted.",
+  "no plan": "This team needs a plan to make ads.",
 };
 
 function refused(answer: SaveProblem): ActionResult {
   if (answer.problem !== "no credits") return { error: problems[answer.problem] };
   const { needed, left } = answer;
-  const credits = needed === 1 ? "1 credit" : `${needed} credits`;
-  return { error: `You need ${credits} and have ${left} left this month.` };
+  const generations = needed === 1 ? "1 generation" : `${needed} generations`;
+  const isLeft = left === 1 ? "1 is" : left ? `${left} are` : "none are";
+  return { error: `This needs ${generations}, and ${isLeft} left this month.` };
 }
 
 /** Lets the browser upload one photo, to a private address that only the server picks. */
@@ -94,14 +96,13 @@ export async function startChat(input: StartChatInput): Promise<ActionResult> {
   if (workspaceId !== caller.workspaceId) {
     return { error: "You switched teams in another tab. Reload this page." };
   }
-
-  const [{ maxVariations }, checked] = await Promise.all([
-    chats.getAccount(caller),
-    checkPhoto(caller.userId, photoId),
-  ]);
-  if (message.variations > maxVariations) {
-    return { error: `Your plan makes up to ${maxVariations} ads at a time.` };
+  const { plan, variations } = caller.allowed;
+  if (!plan) return refused({ problem: "no plan" });
+  if (message.variations > variations) {
+    return { error: `Your plan makes up to ${variations} ads at a time.` };
   }
+
+  const checked = await checkPhoto(caller.userId, photoId);
   if ("error" in checked) return checked;
 
   const saved = await chats.startChat(caller, message, checked.photo);
@@ -116,6 +117,8 @@ export async function generateAds(input: GenerateAdsInput): Promise<ActionResult
   const parsed = generateAdsSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const { photoId, ...message } = parsed.data;
+  // The charge refuses this too. Here it saves asking Cloudinary about the photo.
+  if (!caller.allowed.plan) return refused({ problem: "no plan" });
 
   const checked = photoId ? await checkPhoto(caller.userId, photoId) : { photo: null };
   if ("error" in checked) return checked;

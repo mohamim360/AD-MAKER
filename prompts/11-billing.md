@@ -241,10 +241,10 @@ This plan's tests use at most 2 Cloudinary image credits, for one real edit in a
 On a new branch, `billing`, made from `pricing`, because that one isn't merged yet. Not pushed. The nine `public/samples/samples (n).png` files are the user's and are never staged.
 
 - [x] 1. Commit this plan. (check: only `prompts/` changed)
-- [ ] 2. Dry run the Clerk change, read it, and send it. Then try the risky part on a bare page before anything depends on it: buy Pro with the test card, buy Team as an admin, and open both Billing windows from the account menu. (check: the session holds `u:pro` and `o:team` without signing in again. If not, stop and ask)
-- [ ] 3. Write `lib/entitlements.ts`, `allowed` on `Caller`, `lib/clerk/plans.ts` and `check:plans`. (check: types pass, and `check:plans` fails when a price is changed by hand)
-- [ ] 4. Change the contract and plan the migration `pools` with `--rename Usage.userId:Usage.workspaceId`. Read its SQL. (check: on a throwaway PostgreSQL 16 server with rows made by the old code, every row keeps its month and number, and `db verify` is clean)
-- [ ] 5. Move the charge and the refund to the space, and add `no plan` and the history rule. Extend `check:credits` and `check:teams`. (check: every line passes on the throwaway server, and the new race line fails with the old "find, then create")
+- [x] 2. Dry run the Clerk change, read it, and send it. Then try the risky part on a bare page before anything depends on it: buy Pro with the test card, buy Team as an admin, and open both Billing windows from the account menu. (check: the session holds `u:pro` and `o:team` without signing in again. If not, stop and ask)
+- [x] 3. Write `lib/entitlements.ts`, `allowed` on `Caller`, `lib/clerk/plans.ts` and `check:plans`. (check: types pass, and `check:plans` fails when a price is changed by hand)
+- [x] 4. Change the contract and plan the migration `pools` with `--rename Usage.userId:Usage.workspaceId`. Read its SQL. (check: on a throwaway PostgreSQL 16 server with rows made by the old code, every row keeps its month and number, and `db verify` is clean)
+- [x] 5. Move the charge and the refund to the space, and add `no plan` and the history rule. Extend `check:credits` and `check:teams`. (check: every line passes on the throwaway server, and the new race line fails with the old "find, then create")
 - [ ] 6. Build the pricing buttons and the line under them. (check: every row of the table above, at 1440 and 390 px)
 - [ ] 7. Build the header pill, the notice, the hidden chats line and the new words, and add the states to `/design-system`. (check: screenshots at 1440 and 390 px, and no "credit" is left in the interface)
 - [ ] 8. Back up the hosted database, restore the backup to an empty one and try the migration there. Then migrate the real one. (check: the same rows and numbers, and `migration status` is clean)

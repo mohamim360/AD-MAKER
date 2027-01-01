@@ -5,7 +5,8 @@ import type { FinishedAd } from "@/lib/cloudinary/ads";
 import type { RetryAdsInput } from "@/lib/studio/schemas";
 import { db, type Tx } from "@/prisma/db";
 import { isSample } from "./images";
-import { charge, refund, Refused, saveOnce, type SaveProblem } from "./ledger";
+import { charge, monthOf, refund, Refused, saveOnce, type SaveProblem } from "./ledger";
+import { visibleChats } from "./visible";
 
 /*
  * The attempts to make an ad. The table is the to do list for the jobs and the record of
@@ -14,8 +15,8 @@ import { charge, refund, Refused, saveOnce, type SaveProblem } from "./ledger";
  * A status only moves forward: queued, running, then succeeded or failed. Every move names
  * the status it expects, so when two workers try, one changes a row and the other none.
  *
- * Jobs have no session, so their functions take the `workspaceId` that the save used. An
- * attempt's `userId` is who asked for it, and only that person pays or is refunded.
+ * Jobs have no session, so their functions take the `workspaceId` that the save used. That
+ * space pays and is refunded. An attempt's `userId` is only who asked for it.
  */
 
 type NewAds = {
@@ -29,14 +30,18 @@ type NewAds = {
   positions: (number | null)[];
 };
 
-/** Charges for new ads and adds them to the to do list, in the caller's transaction. */
+/**
+ * Adds new ads to the to do list and charges for them, in the caller's transaction. A repeat
+ * stops at the ads, so it is known as one even when no credits are left.
+ */
 export async function addAds(
   tx: Tx,
-  { userId, workspaceId }: Caller,
+  caller: Caller,
   { action, positions, requestId, ...links }: NewAds,
 ): Promise<string[]> {
+  const { userId, workspaceId } = caller;
   const { cost } = jobs[action];
-  const chargedMonth = await charge(tx, userId, positions.length * cost);
+  const chargedMonth = monthOf(new Date());
   const ads = await tx.orm.public.Generation.createAll(
     positions.map((position) => ({
       ...links,
@@ -50,12 +55,14 @@ export async function addAds(
       idempotencyKey: position === null ? requestId : `${requestId}:${position}`,
     })),
   );
+  await charge(tx, caller, chargedMonth, positions.length * cost);
   return ads.map(({ id }) => id);
 }
 
 /**
  * Makes new ads in the places of failed ones, all from one message, with the same action and
- * from the same picture. The failed ones stay as history. When a place was retried already, here or in another tab, nothing is added.
+ * from the same picture. The failed ones stay as history. When a place was retried already,
+ * here or in another tab, nothing is added.
  */
 export async function retryAds(
   caller: Caller,
@@ -65,7 +72,7 @@ export async function retryAds(
   return saveOnce(
     caller.userId,
     async (tx) => {
-      const { Chat, Generation } = tx.orm.public;
+      const { Generation } = tx.orm.public;
       const failed = await Generation.where({ workspaceId, status: "failed" })
         .where((attempt) => attempt.id.in(adIds))
         .include("source")
@@ -78,7 +85,8 @@ export async function retryAds(
         throw new Refused({ problem: "no ad" });
       }
       // Locked, so the chat can't be deleted halfway. It doesn't move up the sidebar.
-      const chat = await Chat.where({ id: chatId, workspaceId, deletedAt: null })
+      const chat = await visibleChats(tx.orm, caller)
+        .where({ id: chatId })
         .forNoKeyUpdate()
         .first();
       if (!chat) throw new Refused({ problem: "no ad" });
@@ -188,7 +196,7 @@ export async function failAd(
       status: "running",
     }).updateAll({ status: "failed", failureReason, finishedAt: new Date() });
     if (!ad) return false;
-    await refund(tx, ad.userId, ad.chargedMonth, ad.cost);
+    await refund(tx, workspaceId, ad.chargedMonth, ad.cost);
     return true;
   });
 }

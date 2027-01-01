@@ -8,11 +8,17 @@
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import {
   addMessage,
+  countAttempts,
+  countHiddenChats,
   deleteChat,
   editAd,
   fillSides,
+  getChat,
+  getMessage,
+  listChats,
   pictureOf as pictureToDrawOn,
   selectAd,
   setHeadline,
@@ -25,28 +31,30 @@ import {
   failAd,
   retryAds,
 } from "@/lib/data/generations";
-import { UNTIL_BILLING } from "@/lib/data/ledger";
+import { allowedFor } from "@/lib/entitlements";
+import { PLANS } from "@/lib/plans";
 import { TOOLS } from "@/lib/studio/limits";
 import { db } from "@/prisma/db";
 import {
   adsOf,
+  allowedBy,
   type Check,
+  CLAIMS,
   finish,
   made,
   month,
   newUser,
+  personal as me,
   photoOf,
   pictureOf,
   problemOf,
   runChecks,
   shownAds,
   used,
+  withOnly,
 } from "./check-kit";
 
 const { Asset, Chat, Generation, Message, Usage } = db.orm.public;
-
-/** Someone with no team open. */
-const me = (userId: string) => ({ userId, workspaceId: userId, isAdmin: false });
 
 async function newChat(user = newUser()) {
   const send = { requestId: randomUUID(), prompt: "An ad", variations: 2 as const };
@@ -99,24 +107,22 @@ const checks: Check[] = [
   }],
   ["10 sends at once with 6 credits left make 3 sets", async () => {
     const { user, chatId } = await newChat();
-    await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits - 6 });
-    const answers = await Promise.all(
-      Array.from({ length: 10 }, () =>
-        addMessage(me(user), { chatId, prompt: "More", requestId: randomUUID() }, null),
+    const { answer: answers, total } = await withOnly(6, me(user), () =>
+      Promise.all(
+        Array.from({ length: 10 }, () =>
+          addMessage(me(user), { chatId, prompt: "More", requestId: randomUUID() }, null),
+        ),
       ),
     );
-    const refused = answers.filter((answer) => "problem" in answer && answer.problem === "no credits");
+    const refused = answers.filter((answer) => problemOf(answer) === "no credits");
     const messages = (await Message.where({ userId: user }).all()).length - 1;
-    const total = await used(user);
-    // The test set the number by hand, so the last check must see the real one.
-    await Usage.where({ userId: user, month }).updateAndCount({ used: 8 });
-    return [refused.length === 7 && messages === 3 && total === UNTIL_BILLING.credits, `${messages} saved, ${refused.length} refused, ${total} used`];
+    return [refused.length === 7 && messages === 3 && total === PLANS.pro.generations, `${messages} saved, ${refused.length} refused, ${total} used`];
   }],
   ["A user without enough credits is told how many are left", async () => {
     const { user, chatId } = await newChat();
-    await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits - 1 });
-    const answer = await addMessage(me(user), { chatId, prompt: "More", requestId: randomUUID() }, null);
-    await Usage.where({ userId: user, month }).updateAndCount({ used: 2 });
+    const { answer } = await withOnly(1, me(user), () =>
+      addMessage(me(user), { chatId, prompt: "More", requestId: randomUUID() }, null),
+    );
     const right = "problem" in answer && answer.problem === "no credits" && answer.left === 1 && answer.needed === 2;
     return [right, JSON.stringify(answer)];
   }],
@@ -129,8 +135,8 @@ const checks: Check[] = [
   ["The refund goes to the month that paid", async () => {
     const { user, adIds: [id] } = await newChat();
     await Generation.where({ id, userId: user }).updateAndCount({ chargedMonth: "2020-01-01" });
-    await Usage.where({ userId: user, month }).updateAndCount({ used: 1 });
-    await Usage.create({ userId: user, month: "2020-01-01", used: 1 });
+    await Usage.where({ workspaceId: user, month }).updateAndCount({ used: 1 });
+    await Usage.create({ workspaceId: user, month: "2020-01-01", used: 1 });
     await claimAd(user, id);
     await failAd(user, id, "timeout");
     const [then, now] = [await used(user, "2020-01-01"), await used(user)];
@@ -220,10 +226,10 @@ const checks: Check[] = [
     const chat = await Chat.where({ id: chatId, userId: user }).first();
     return [found.length === 3 && chat?.selectedAssetId === null && (await used(user)) === 5, `${found.join(", ")}, ${await used(user)} used`];
   }],
-  ["A double click on an edit makes one version", async () => {
+  ["The same edit 5 times at once makes one version", async () => {
     const { user, edit } = await finishedAd();
     const send = edit();
-    const answers = await Promise.all([1, 2, 3].map(() => editAd(me(user), send)));
+    const answers = await Promise.all([1, 2, 3, 4, 5].map(() => editAd(me(user), send)));
     const started = answers.flatMap((answer) => made(answer).adIds).length;
     return [started === 1 && (await used(user)) === 3, `${started} started, ${await used(user)} used`];
   }],
@@ -282,9 +288,7 @@ const checks: Check[] = [
   }],
   ["An edit without credits, or of a sample, saves nothing", async () => {
     const { user, edit } = await finishedAd();
-    await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits });
-    const poor = await editAd(me(user), edit());
-    await Usage.where({ userId: user, month }).updateAndCount({ used: 2 });
+    const { answer: poor } = await withOnly(0, me(user), () => editAd(me(user), edit()));
     await Asset.where({ userId: user, kind: "generated" }).updateAndCount({ publicId: `samples/${randomUUID()}/ads/x` });
     const sample = await editAd(me(user), edit());
     const found = [poor, sample].map((answer) => ("problem" in answer ? answer.problem : "allowed")).join(", ");
@@ -366,11 +370,138 @@ const checks: Check[] = [
   }],
   ["A fill without credits saves nothing", async () => {
     const { user, fill } = await finishedAd();
-    await Usage.where({ userId: user, month }).updateAndCount({ used: UNTIL_BILLING.credits });
-    const poor = problemOf(await fillSides(me(user), fill()));
-    await Usage.where({ userId: user, month }).updateAndCount({ used: 2 });
+    const { answer } = await withOnly(0, me(user), () => fillSides(me(user), fill()));
+    const poor = problemOf(answer);
     const rows = (await adsOf(user)).length;
     return [poor === "no credits" && rows === 2, `${poor}, ${rows} rows`];
+  }],
+  ["5 different edits at once with 3 credits left make 3 versions", async () => {
+    const { user, edit } = await finishedAd();
+    const { answer: answers, total } = await withOnly(3, me(user), () =>
+      Promise.all([1, 2, 3, 4, 5].map(() => editAd(me(user), edit()))),
+    );
+    const found = answers.map(problemOf).sort().join(", ");
+    return [found === "allowed, allowed, allowed, no credits, no credits" && total === PLANS.pro.generations, `${found}, ${total} used`];
+  }],
+  ["A repeat with nothing left is still known as a repeat", async () => {
+    const { user, failed } = await halfFailed();
+    const { edit, fill, user: other } = await finishedAd();
+    const [retry, oneEdit, oneFill] = [{ requestId: randomUUID(), adIds: [failed] }, edit(), fill()];
+    const twice = async (who: string, left: number, act: () => Promise<object>) => {
+      const { answer, total } = await withOnly(left, me(who), () => Promise.all([act(), act(), act()]));
+      return answer.every((one) => problemOf(one) === "allowed") && total === PLANS.pro.generations;
+    };
+    const known = [
+      await twice(user, 1, () => retryAds(me(user), retry)),
+      await twice(other, 1, () => editAd(me(other), oneEdit)),
+      await twice(other, 1, () => fillSides(me(other), oneFill)),
+    ];
+    return [known.every(Boolean) && (await used(user)) === 2 && (await used(other)) === 4, `${known.filter(Boolean).length} of 3 known`];
+  }],
+  ["Asking for a 16:9 again while the old one fails never gets stuck", async () => {
+    const { user, fill } = await finishedAd();
+    // Each round the failure comes a little later, so in some they meet halfway.
+    const rounds = 40;
+    let refunds = 0;
+    for (let round = 0; round < rounds; round++) {
+      const [id] = made(await fillSides(me(user), fill())).adIds;
+      await claimAd(user, id);
+      const [failed, again] = await Promise.all([
+        setTimeout(round / 2).then(() => failAd(user, id, "service_error")),
+        fillSides(me(user), fill()),
+      ]);
+      if (failed) refunds++;
+      for (const next of made(again).adIds) {
+        await claimAd(user, next);
+        await failAd(user, next, "service_error");
+      }
+    }
+    return [refunds === rounds && (await used(user)) === 2, `${refunds} of ${rounds} rounds, ${await used(user)} used`];
+  }],
+  ["Free has its own numbers: 10 credits, and 2 ads even in a chat made with 4", async () => {
+    const user = newUser();
+    const free = me(user, "free");
+    const four = { requestId: randomUUID(), prompt: "An ad", variations: 4 as const };
+    const { chatId } = made(await startChat(me(user), four, photoOf(user)));
+    const more = () => ({ chatId, prompt: "More", requestId: randomUUID() });
+    const sizes: number[] = [];
+    // 4 are used, so 3 sets of 2 fit in 10.
+    for (let send = 0; send < 4; send++) {
+      const answer = await addMessage(free, more(), null);
+      sizes.push("adIds" in answer ? answer.adIds.length : 0);
+    }
+    const again = made(await addMessage(me(user), more(), null)).adIds.length;
+    return [sizes.join() === "2,2,2,0" && again === 4 && (await used(user)) === 14, `${sizes.join(", ")} on Free, then ${again} on Pro`];
+  }],
+  ["On Free a chat of 31 days is hidden everywhere, and Pro shows it again", async () => {
+    const { user, chatId, id, edit, fill } = await finishedAd();
+    const [free, pro] = [me(user, "free"), me(user)];
+    const [{ messageId }] = await adsOf(user);
+    const waiting = (await adsOf(user)).find(({ status }) => status === "queued")!.id;
+    await claimAd(user, waiting);
+    const age = (days: number) =>
+      Chat.where({ id: chatId, userId: user }).updateAndCount({
+        lastMessageAt: new Date(Date.now() - days * 86_400_000),
+      });
+    const reads = async (who: typeof free) => [
+      (await listChats(who)).length > 0,
+      (await getChat(who, chatId)) !== null,
+      (await getMessage(who, messageId!)) !== null,
+      (await countAttempts(who, chatId)) !== null,
+      problemOf(await pictureToDrawOn(who, { chatId, adId: id })) === "allowed",
+      await selectAd(who, { chatId, adId: id }),
+    ].filter(Boolean).length;
+
+    await age(29);
+    const young = [await reads(free), await countHiddenChats(free)].join();
+    await age(31);
+    const old = [await reads(free), await countHiddenChats(free)].join();
+    const before = await used(user);
+    const paid = [
+      await addMessage(free, { chatId, prompt: "More", requestId: randomUUID() }, null),
+      await editAd(free, edit()),
+      await fillSides(free, fill()),
+    ].map(problemOf).join(", ");
+    // The job has no plan, so the ad still fails and pays back. Then it can't be retried here.
+    const failed = await failAd(user, waiting, "timeout");
+    const retry = () => ({ requestId: randomUUID(), adIds: [waiting] });
+    const retried = problemOf(await retryAds(free, retry()));
+    const after = await used(user);
+    const back = [await reads(pro), await countHiddenChats(pro)].join();
+    const works = problemOf(await retryAds(pro, retry()));
+    const deleted = await deleteChat(free, chatId);
+    const right =
+      young === "6,0" && old === "0,1" && paid === "no chat, no chat, no chat" && failed &&
+      before === 2 && after === 1 && retried === "no ad" && back === "6,0" && works === "allowed" && deleted;
+    return [right, `Free ${old} (${paid}, ${retried}), Pro ${back}, deleted ${deleted}`];
+  }],
+  ["The open space's plan is read from the session, and nothing else counts", async () => {
+    const team = "org_check";
+    const plans = (claims: readonly [string, string], orgId: string | null) => {
+      const { plan, generations, variations, historyDays } = allowedBy(claims, orgId);
+      return [plan, generations, variations, historyDays].join();
+    };
+    const [free, pro, none, paid] = ["free,10,2,30", "pro,200,4,", ",0,2,30", "team,600,4,"];
+    const features = CLAIMS.pro[1];
+    const expected: [string, string][] = [
+      [plans(CLAIMS.free, null), free],
+      [plans(CLAIMS.pro, null), pro],
+      [plans(CLAIMS["no plan"], team), none],
+      [plans(CLAIMS.team, team), paid],
+      // Pro of the person, or a plan of the same name of the other kind, gives a team nothing.
+      [plans(CLAIMS.pro, team), none],
+      [plans(["u:team", features], team), none],
+      [plans(["o:pro", "o:four_variations,o:full_history"], null), free],
+      // Missing, unknown and broken answers never give anything away.
+      [plans(["", ""], null), free],
+      [plans(["", ""], team), none],
+      [plans(["u:gold", "u:gold"], null), free],
+      [plans(["pro", "four_variations"], null), free],
+      [plans(["u:pro", ""], null), "pro,200,2,30"],
+    ];
+    const wrong = expected.filter(([found, right]) => found !== right);
+    const signedOut = allowedFor({ orgId: null, has: () => false }).plan;
+    return [!wrong.length && signedOut === "free", wrong.map((pair) => pair.join(" is not ")).join("; ") || `${expected.length} sessions`];
   }],
   ["A headline changes two columns of one ad, is free and can be taken away", async () => {
     const { user, chatId, id } = await finishedAd();
