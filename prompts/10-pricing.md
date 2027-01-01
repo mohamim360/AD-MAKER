@@ -1,6 +1,6 @@
 # 10 · Pricing page
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -153,11 +153,11 @@ Measured at 1448 px. The page gutter and header are the ones from the sign in la
 Commits go on a new branch, `pricing`, made from `main`, and are not pushed.
 
 - [x] 1. Write `lib/plans.ts`. (check: typecheck passes, and the numbers match the table above)
-- [ ] 2. Add `text-body-lg`, `Button size="xl"` and `Glow variant="corner"`, and show them on `/design-system`. (check: the new states show, and the old ones look as before)
-- [ ] 3. Add `findCaller()`. Move the perfume photo and fix its import. (check: the sign in page still shows it)
-- [ ] 4. Build the page, the card, the header with credits and the Free button. (check: the page opens signed out and signed in)
-- [ ] 5. Compare with the image at 1448 and 1440 px, then check 390 px and the sizes between, fix and repeat. (check: only listed differences remain)
-- [ ] 6. Run the whole Verification section and close out. (check: all pass)
+- [x] 2. Add `text-body-lg`, `Button size="xl"` and `Glow variant="corner"`, and show them on `/design-system`. (check: the new states show, and the old ones look as before)
+- [x] 3. Add `findCaller()`. Move the perfume photo and fix its import. (check: the sign in page still shows it)
+- [x] 4. Build the page, the card, the header with credits and the Free button. (check: the page opens signed out and signed in)
+- [x] 5. Compare with the image at 1448 and 1440 px, then check 390 px and the sizes between, fix and repeat. (check: only listed differences remain)
+- [x] 6. Run the whole Verification section and close out. (check: all pass)
 
 ## Files
 
@@ -197,8 +197,31 @@ Commits go on a new branch, `pricing`, made from `main`, and are not pushed.
 
 ## Result
 
-Filled at close-out: what shipped, how it differed from the plan and why, and the one short prompt that would have produced this in one pass.
+Built as planned on the branch `pricing`, in small commits and not pushed. No generations and no Cloudinary credits were spent.
+
+Every check in Verification was run:
+
+- **Lint, types, build:** all pass. `/pricing` is partly prerendered and answers a visitor in 0.11 s.
+- **Signed out:** 200, no redirect, no credits. Get started opens the sign up form, and both paid buttons are disabled.
+- **Signed in:** the header shows the same 200 credits as the studio, and Open studio leads there. The test user left no rows in `User`, `Usage` or `Chat`, and is deleted.
+- **Journey on the production build:** pricing, Studio tab, sign in form with password and email code, and then the studio with its prompt box.
+- **No database:** with an address that never answers, the three plans show and only the credits are missing.
+- **Proof of the principle:** with Pro at $29 and 250 generations in `lib/plans.ts`, the card showed both with no other edit. It is changed back, and no price or limit is typed in `app/pricing/`.
+- **Layout:** no sideways scroll at 320, 390, 768, 1024, 1280, 1440 and 1448 px. At 1440 by 900 the buttons end at 754 px.
+- **Keyboard:** Tab goes Studio, Pricing, Notifications, Get started, and skips the disabled buttons. The plan names are headings and their lines are lists.
+
+Different from the plan:
+
+- The streak shows only from 1400 px. Below that it crossed the text or the header.
+- On a tall window the bottom line sits at the bottom of the page, as drawn.
+- The credits get 5 seconds to load, with the existing `withTimeout`, and then the header goes without them.
+
+Different from the image, and still so: the photo is framed and not a cutout, the cards are narrower with smaller text, buttons use our Kode Mono capitals, the barcode is our 34 px one and not 20 px, and there is no avatar.
+
+One prompt that would have done it: "Build plan 10 from `admuse-pricing.png` with three equal cards in one row, the perfume photo in a frame, paid buttons as a disabled Coming soon, and every price and limit read from `lib/plans.ts`."
 
 ## What we learned
 
-The system design takeaway in two or three sentences, written for a viewer.
+- **Write a fact once, and work out the sentence.** The card says "200 generations / month" because the plan says 200. When billing enforces the same number, the page can't promise something else.
+- **An open page shouldn't need what it only decorates itself with.** The credits are a nice extra, so they wait on their own and may fail on their own, and the prices always show.
+- **Check the check.** Two failures looked like an empty sign in page, and both were mistakes in the test script. Comparing with an older page that does the same thing showed it in one run.
