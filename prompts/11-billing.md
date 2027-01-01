@@ -1,6 +1,6 @@
 # 11 · Billing
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -248,7 +248,7 @@ On a new branch, `billing`, made from `pricing`, because that one isn't merged y
 - [x] 6. Build the pricing buttons and the line under them. (check: every row of the table above, at 1440 and 390 px)
 - [x] 7. Build the header pill, the notice, the hidden chats line and the new words, and add the states to `/design-system`. (check: screenshots at 1440 and 390 px, and no "credit" is left in the interface)
 - [x] 8. Back up the hosted database, restore the backup to an empty one and try the migration there. Then migrate the real one. (check: the same rows and numbers, and `migration status` is clean)
-- [ ] 9. Run the whole Verification section, delete the test users and teams, update `docs/data-model.md`, and close out.
+- [x] 9. Run the whole Verification section, delete the test users and teams, update `docs/data-model.md`, and close out.
 
 ## Files
 
@@ -309,8 +309,44 @@ The Playwright MCP isn't connected in this session, so the browser checks use th
 
 ## Result
 
-Filled at close-out.
+Built on the branch `billing`, in small commits and not pushed. Spent: 1 Cloudinary image credit of the 2 allowed, and no real money.
+
+**The database checks**, on a throwaway PostgreSQL 16 server:
+
+- `check:credits` passes 38 of 38 and `check:teams` 21 of 21, also on a migrated copy of the real data.
+- They can fail. With the old "find, then create", three team lines fail. With the charge before the attempts, the repeat line and the deadlock line fail.
+- `check:plans` passes, and with Pro at $29 in the code it says "it costs $19 and not $29".
+
+**The real app**, as a production build with Clerk's test card and four test people:
+
+- **Buying.** Pro showed in the header 4.2 s after paying, without a reload or a new sign in. A declined card changed nothing. Team showed after 9 s for the admin who paid, and after 40 s on a teammate's open page.
+- **A team without a plan** could invite someone, who joined. Neither could make an ad, and one of them had Pro.
+- **One pool.** A member's real edit took the team from 600 to 599 on both screens.
+- **5 requests at once.** The same one 5 times: one saved, one charge. Five different ones with 3 left: three saved, two refused, and exactly 600 used. All of them failed on purpose and came back.
+- **The plan ended** on Clerk's side: the open page said "No plan" after 42 s. Every paid action called by hand was refused and saved nothing, for a member and signed out.
+- **Free.** Two variations, older chats hidden, and a hidden chat's link gives the not found page and a 404. With nothing left, the notice names the day new ones come.
+- **A visitor** who pressed Get Pro signed up and landed back on pricing, with Upgrade to Pro ready.
+- **Price $29 in the code:** the button says "Not available right now".
+
+**The hosted database** was backed up, and the backup was restored and migrated as practice. After the real migration every row and number is the same, and all four migrations are applied.
+
+**Different from the plan:**
+
+- The attempts are added before the charge, not after. The lock order in this plan already said so, and the flow contradicted it.
+- `lib/clerk/plans.ts` asks Clerk's API with `fetch`, because `@clerk/nextjs/server` can't be loaded in `check:plans`.
+- `use-tab.ts` and `same-workspace.tsx` moved to `app/_parts/`, because the pricing page needs them too.
+- On phones the signed in header shows the mark without the word AdMaker, or the longer pill broke it into three rows.
+- Steps 6 and 7 are one commit, because they share files.
+
+**Not checked:** the pricing buttons for teams were looked at only at 1440 px, and a renewal that fails can't be tried with the test gateway.
+
+One prompt that would have done it: "Build plan 11: Clerk Billing with Pro for a person and Team for a team, the open space pays from one `Usage` row per month, `has()` with its kind in one file, and prove 5 requests at once on a throwaway database."
 
 ## What we learned
 
-Filled at close-out.
+- **Look, then create, is two steps.** Two teammates can both look and find nothing. Adding the row with 0 and locking it in one statement leaves no gap, and then one more statement checks the limit and spends.
+- **Two saves that lock the same things in a different order wait for each other forever.** Always take them in one order, with the busiest one last. The shared month is the busiest here.
+- **A check that never failed proves nothing.** The first deadlock line passed with the broken order too. It counted only after the old code made it fail.
+- **The plan belongs in the session.** One signed answer says who you are, which space is open and what it paid for, so these can't disagree. The price is up to a minute of delay when a plan ends.
+- **A limit in the browser is a courtesy.** Hiding a button helps people, and only the server's refusal protects the credits. So every action was also called by hand.
+- **Preloading runs your page early, and then stops it on purpose.** A `catch` around everything reported that as an error 76 times. `unstable_rethrow` lets it pass.
