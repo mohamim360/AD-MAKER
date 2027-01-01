@@ -247,7 +247,7 @@ On a new branch, `billing`, made from `pricing`, because that one isn't merged y
 - [x] 5. Move the charge and the refund to the space, and add `no plan` and the history rule. Extend `check:credits` and `check:teams`. (check: every line passes on the throwaway server, and the new race line fails with the old "find, then create")
 - [x] 6. Build the pricing buttons and the line under them. (check: every row of the table above, at 1440 and 390 px)
 - [x] 7. Build the header pill, the notice, the hidden chats line and the new words, and add the states to `/design-system`. (check: screenshots at 1440 and 390 px, and no "credit" is left in the interface)
-- [ ] 8. Back up the hosted database, restore the backup to an empty one and try the migration there. Then migrate the real one. (check: the same rows and numbers, and `migration status` is clean)
+- [x] 8. Back up the hosted database, restore the backup to an empty one and try the migration there. Then migrate the real one. (check: the same rows and numbers, and `migration status` is clean)
 - [ ] 9. Run the whole Verification section, delete the test users and teams, update `docs/data-model.md`, and close out.
 
 ## Files
