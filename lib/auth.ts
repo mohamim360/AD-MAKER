@@ -58,6 +58,15 @@ export async function requireUserId(): Promise<string> {
   return (await requireCaller()).userId;
 }
 
+/** How long ago someone may have signed in before they do something that can't be undone. */
+export const recentSignIn = { level: "first_factor", afterMinutes: 10 } as const;
+
+/** False asks for `reverificationError(recentSignIn)`, and Clerk then asks who it is. */
+export async function isRecentSignIn(): Promise<boolean> {
+  const { has } = await auth();
+  return has({ reverification: recentSignIn });
+}
+
 /**
  * The same check for route handlers. They answer "not found", because a
  * redirect would hand the sign in page to code that expects data.

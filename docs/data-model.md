@@ -247,13 +247,13 @@ For every workspace and month, `Usage.used` equals the total `cost` of the attem
 
 ## Deleting
 
-Rows and files live in different places and can't be deleted in one step. So we mark first, delete the files next, and delete the rows last. If the server stops halfway, the cleanup job finds the mark and continues.
+Rows and files live in different places and can't be deleted in one step. So we mark first, delete the files next, and delete the rows last, because the rows are the only list of the files. Every step can run again. If the server stops halfway, the next ad or delete in that space finds the mark and continues (`lib/jobs/cleanup.ts`).
 
 ### A chat
 
 1. In one transaction, set `deletedAt`, and fail and refund every `queued` attempt with the reason `chat_deleted`. The chat disappears for everyone right away, and each waiting attempt is refunded to the workspace that paid for it.
-2. Wait for `running` attempts to finish. They keep their charge unless they fail, because Cloudinary bills us for them either way.
-3. Delete the files from Cloudinary.
+2. Wait for `running` attempts to finish. They keep their charge unless they fail, because Cloudinary bills us for them either way. The job of the last one then does the next steps.
+3. Delete the files from Cloudinary, also at the address of every attempt that failed after it started, because its picture may have come too late.
 4. In one transaction, in this order:
    1. Empty `selectedAssetId` on the chat.
    2. Turn its generations into receipts.
@@ -267,22 +267,26 @@ Used credits are not given back. Otherwise people could generate, download and d
 
 ### An account
 
-1. Clerk sends `user.deleted`. We set `deletedAt` on the `User` row, and add the row if there is none.
-2. Delete every personal chat as above, where `workspaceId` is the user's own id. **Their team chats stay**, with their prompts, photos and ads, because the team still uses them. So never delete the folder `users/<user id>`, or teams would lose photos.
-3. Delete the personal receipts and the `Usage` rows where `workspaceId` is the user's own id. Nothing in the database does this by itself, because `Usage` points at no user. A receipt that timed out waits until its leftover file has been cleaned up, as described below.
-4. Delete the `User` row one day later, unless a team still has rows by this person. By then it holds only an id and two dates. Without this wait, a tab that is still signed in could create the user again.
+It starts on the profile page and not with Clerk's `user.deleted`, and **the login goes last**. So after a failure the person can still sign in and press again. Each step looks at what is left and does only that (`lib/jobs/delete-account.ts`, `lib/clerk/leaving.ts`).
 
-The event can arrive late or twice. A repeat finds the mark or finds nothing, and does no harm.
+1. Ask Clerk for the person's teams. Stop if they are the only admin of a team with other people. A team that nobody else is in is deleted too, but only if the page named it first.
+2. In one transaction, lock the `User`, set `deletedAt`, mark every chat of the personal space and of those teams, and refund their waiting attempts. Stop with nothing changed if an ad is running, or timed out less than 10 minutes ago, because its picture could arrive after the cleanup.
+3. Delete those chats as above. **Chats in other teams stay**, with their prompts, photos and ads, because the team still uses them. So never delete the folder `users/<user id>`, or teams would lose photos.
+4. Delete the photos in the person's folder that no `Asset` names, which are the ones that were never sent, and every late picture.
+5. In one transaction, delete the receipts and the `Usage` rows of those spaces.
+6. In Clerk, end the plans of those teams and delete the teams, then end the person's own plan, and then delete the user.
+
+The `User` row stays, with only an id and two dates. It stops a tab that is still signed in from starting over, and a team's rows point at it. Nothing removes it yet.
 
 Nothing personal is kept. In team chats the person shows as "Former teammate". Someone can sign up again and get the free credits again, but a new email address already allows that.
 
 ### A team
 
-Not built. When a team is deleted in Clerk, nobody can open its chats any more, but its rows and files stay. The cleanup plan has to delete them as above, by `workspaceId`, and the team's `Usage` rows too.
+A team goes together with the account of its only person, as above. There is no button for a team alone. When somebody deletes a team or a person in Clerk's own dashboard, nobody can open the chats any more, but the rows and files stay. Cleaning that up is not built.
 
 ### Leftover files
 
-A file can exist with no `Asset` row in two cases, and the cleanup job removes both once they are a day old:
+A file can exist with no `Asset` row in two cases. Deleting the chat or the account removes them, and the sweep, which is not built yet, will remove the others once they are a day old:
 
 - A photo was uploaded and never sent.
 - A result arrived after its attempt had timed out. Its address is `generations/<generationId>`, so it can be found from the failed row.
